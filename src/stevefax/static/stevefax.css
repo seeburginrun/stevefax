@@ -1,9 +1,25 @@
+/* Hallmark · component: remote · genre: editorial · theme: brand (teletext eight, Bedstead) · redesign: restyle · surface: absolute · states: 8 · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V3 · weakest: V, a remote is a known shape; kept it one, with the Fastext keys as the long coloured bars real sets had */
+/* Hallmark · waive 7b · black and white are tokens --k and --w of the teletext eight · teletext pages are drawn in the teletext black and white, a tint would break them */
+/* Hallmark · answered: loading, error and success states have no meaning for remote keys (they act at once); disabled is styled for completeness */
 @font-face { font-family: "Bedstead"; src: url("/static/bedstead.otf") format("opentype"); font-display: block; }
 
-:root { color-scheme: dark; --k: #000; --r: #f00; --g: #0f0; --y: #ff0; --b: #00f; --m: #f0f; --c: #0ff; --w: #fff; }
+:root {
+  color-scheme: dark;
+  /* the teletext eight */
+  --k: #000; --r: #f00; --g: #0f0; --y: #ff0; --b: #00f; --m: #f0f; --c: #0ff; --w: #fff;
+  /* faces: the screen's teletext font; the remote's printed labels in a DIN-style condensed sans */
+  --font-screen: "Bedstead", ui-monospace, monospace;
+  --font-remote: "Bahnschrift", "DIN Alternate", "DIN 2014", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  /* the remote: a charcoal body, keys a step lighter, a lit yellow for what's on */
+  --remote-body: #17171a; --remote-edge: #2c2c31; --key: #2d2d33; --key-hover: #3b3b42; --key-shadow: #050507;
+  --key-label: #ececef; --key-dim: #a3a3ad; --focus: var(--y);
+  /* the CRT filter */
+  --crt-glow: rgb(120 160 255 / .12); --crt-line: rgb(0 0 0 / .32); --crt-vignette: rgb(0 0 0 / .55); --clear: rgb(0 0 0 / 0);
+}
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #000; color: #fff; }
-body { font-family: "Bedstead", ui-monospace, monospace; }
+html, body { margin: 0; height: 100%; background: var(--k); color: var(--w); overflow-x: clip; }
+body { font-family: var(--font-screen); }
 main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 8px; }
 
 /* the screen is laid out at a fixed size, then scaled to a 4:3 box that fits the window */
@@ -22,23 +38,44 @@ main { min-height: 100%; display: flex; flex-direction: column; align-items: cen
 .bk { background: var(--k); } .br { background: var(--r); } .bg { background: var(--g); } .by { background: var(--y); }
 .bb { background: var(--b); } .bm { background: var(--m); } .bc { background: var(--c); } .bw { background: var(--w); }
 
-/* the remote control: big targets for phones, out of the way on a big screen */
-.pad { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; justify-content: center; }
-.digits { display: grid; grid-template-columns: repeat(3, 48px); gap: 6px; }
-.fast { display: grid; grid-template-columns: repeat(4, 48px); gap: 6px; }
-.pad button { font: inherit; font-size: 20px; height: 44px; border: 2px solid #444; background: #111; color: #fff; cursor: pointer; }
-.pad button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* the remote control: a handset under the set. The number pad on the left; the four long
+   Fastext keys, the mode keys and the Feeds link beside it. Big targets for phones. */
+.pad {
+  display: grid; grid-template-columns: auto auto; gap: 12px 28px; align-items: center;
+  grid-template-areas: "digits ." "digits fast" "digits modes" "digits links" "digits .";
+  grid-template-rows: 1fr auto auto auto 1fr;
+  padding: 16px 24px; background: var(--remote-body); border: 1px solid var(--remote-edge); border-radius: 22px;
+  font-family: var(--font-remote);
+}
+.digits { grid-area: digits; display: grid; grid-template-columns: repeat(3, 56px); gap: 8px 12px; }
+.fast { grid-area: fast; display: grid; grid-template-columns: repeat(4, 60px); gap: 12px; }
+.modes { grid-area: modes; display: flex; flex-wrap: wrap; gap: 8px; }
+.pad button {
+  font: 600 20px/1 var(--font-remote); height: 44px; min-width: 44px; padding: 0;
+  border: 0; border-radius: 10px; background: var(--key); color: var(--key-label);
+  box-shadow: 0 3px 0 var(--key-shadow); cursor: pointer;
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out, background-color 120ms ease-out;
+}
+.pad button:hover { background: var(--key-hover); }
+.pad button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--key-shadow); }
+.pad button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.pad button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; transform: none; }
+/* Fastext: long coloured bars, as on the real handsets */
+.fast button { height: 26px; border-radius: 13px; }
 .fast .r { background: var(--r); } .fast .g { background: var(--g); } .fast .y { background: var(--y); } .fast .c { background: var(--c); }
-.modes { display: flex; gap: 6px; }
-.modes button { font-size: 16px; padding: 0 12px; }
-.modes button[aria-pressed="true"] { background: #ff0; color: #000; border-color: #ff0; }
+.fast button:hover { filter: brightness(1.2); }
+/* mode keys: smaller, printed labels; a lit ring for what's on */
+.modes button { font-size: 14px; font-weight: 500; height: 32px; padding: 0 16px; border-radius: 16px; color: var(--key-dim); }
+.modes button:hover { color: var(--key-label); }
+.modes button[aria-pressed="true"] { color: var(--y); box-shadow: inset 0 0 0 2px var(--y), 0 3px 0 var(--key-shadow); }
+.modes button[aria-pressed="true"]:active { box-shadow: inset 0 0 0 2px var(--y), 0 1px 0 var(--key-shadow); }
 /* CRT: scanlines, a phosphor glow and a curved-glass edge over the screen */
-body.crt .frame { border-radius: 3.5% / 4.5%; box-shadow: 0 0 60px rgb(120 160 255 / .12); }
+body.crt .frame { border-radius: 3.5% / 4.5%; box-shadow: 0 0 60px var(--crt-glow); }
 body.crt .screen { filter: brightness(1.12) saturate(1.15); }
 body.crt .row span { text-shadow: 0 0 2px currentColor, 0 0 7px color-mix(in srgb, currentColor 45%, transparent); }
 body.crt .frame::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
-  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / 0) 0 2px, rgb(0 0 0 / .32) 2px 3px),
-              radial-gradient(ellipse at center, rgb(0 0 0 / 0) 58%, rgb(0 0 0 / .55) 100%); }
+  background: repeating-linear-gradient(to bottom, var(--clear) 0 2px, var(--crt-line) 2px 3px),
+              radial-gradient(ellipse at center, var(--clear) 58%, var(--crt-vignette) 100%); }
 @media (prefers-reduced-motion: no-preference) {
   body.crt .frame::after { animation: flicker 0.12s steps(2) infinite; }
   @keyframes flicker { 50% { opacity: .93; } }
@@ -57,16 +94,26 @@ body.kiosk { cursor: none; }
   .row.blink span { animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { visibility: hidden; } }
 }
-.links { display: flex; gap: 16px; margin: 0; }
-.links a { color: var(--c); }
-@media (max-width: 600px) { .pad { flex-direction: column-reverse; } .fast { grid-template-columns: repeat(4, 64px); } .digits { grid-template-columns: repeat(3, 64px); } }
-/* short screens (a 7" touchscreen): the remote on one compact row under the page */
-@media (max-height: 600px) and (min-width: 601px) {
-  main { gap: 6px; padding: 4px; }
-  .pad { gap: 8px; }
-  .digits { grid-template-columns: repeat(12, 40px); gap: 4px; }
-  .fast { grid-template-columns: repeat(4, 40px); gap: 4px; }
-  .pad button { height: 36px; font-size: 16px; }
-  .modes button { font-size: 13px; padding: 0 8px; }
+.links { grid-area: links; display: flex; gap: 16px; margin: 0; font-size: 15px; }
+.links a { color: var(--c); text-underline-offset: 3px; }
+.links a:hover { color: var(--key-label); }
+.links a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+/* phones: one column, the Fastext bars on top where the thumb is */
+@media (max-width: 600px) {
+  .pad { grid-template-columns: auto; grid-template-rows: none; grid-template-areas: "fast" "digits" "modes" "links"; justify-items: center; padding: 16px; }
+  .digits { grid-template-columns: repeat(3, 72px); }
+  .fast { grid-template-columns: repeat(4, 64px); }
+  .modes { justify-content: center; }
 }
-@media (prefers-reduced-motion: reduce) { .screen { transition: none; } }
+/* short screens (a 7" touchscreen): a slim handset, two rows under the page */
+@media (max-height: 600px) and (min-width: 601px) {
+  main { gap: 8px; padding: 4px; }
+  .pad { grid-template-areas: "digits fast" "modes links"; grid-template-rows: none; gap: 4px 16px; padding: 4px 12px; border-radius: 14px; }
+  .digits { grid-template-columns: repeat(12, 38px); gap: 4px; }
+  .fast { grid-template-columns: repeat(4, 44px); gap: 8px; }
+  .pad button { height: 32px; font-size: 16px; box-shadow: 0 2px 0 var(--key-shadow); }
+  .fast button { height: 22px; }
+  .modes button { height: 26px; font-size: 13px; padding: 0 12px; }
+  .links { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .screen, .pad button { transition: none; } .pad button:active { transform: none; } }
