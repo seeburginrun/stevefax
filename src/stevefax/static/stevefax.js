@@ -9,6 +9,7 @@
   var tv = { on: false, timer: null, list: [], at: 0 };
   var tvButton = document.getElementById("tv"), musicButton = document.getElementById("music");
   var aspectButton = document.getElementById("aspect"), crtButton = document.getElementById("crt");
+  var styleButton = document.getElementById("style");
   var view = { fill: false, crt: false };
   var COLOURS = ["r", "g", "y", "c"], NAMES = ["RED", "GREEN", "YELLOW", "CYAN"];
 
@@ -247,6 +248,14 @@
     remember("music", playing ? "on" : "off");
   }
 
+  // the music's style: jazz, bossa, synth, ambient or chip; s (or the button) moves to the next
+  function setStyle(name) {
+    if (!window.SteveMusic) return;
+    name = window.SteveMusic.style(name);
+    styleButton.textContent = name.charAt(0).toUpperCase() + name.slice(1);
+    remember("style", name);
+  }
+
   // ask for a page; the header's page number rolls while it "searches", as on a real set
   function load(n, step, keepSub) {
     state.page = n; state.typed = ""; state.rolling = !keepSub;
@@ -302,6 +311,10 @@
     if (k === "a") { setAspect(!view.fill); return true; }
     if (k === "x") { setCrt(!view.crt); return true; }
     if (k === "m") { setMusic(!window.SteveMusic.isOn()); return true; }
+    if (k === "s" && window.SteveMusic) {
+      var all = window.SteveMusic.styles();
+      setStyle(all[(all.indexOf(window.SteveMusic.style()) + 1) % all.length]); return true;
+    }
     return false;
   }
 
@@ -366,6 +379,7 @@
   setAspect((params.get("aspect") || recall("aspect")) === "fill");
   setCrt(params.get("crt") === "1" || (params.get("crt") !== "0" && recall("crt") === "on"));
   if (params.get("tv") === "1") setTimeout(function () { setTv(true); }, 1500);
+  setStyle(params.get("style") || recall("style") || "jazz");
   var musicWanted = params.get("music") === "1";
   try { musicWanted = musicWanted || localStorage.getItem("stevefax-music") === "on"; } catch (e) { /* private mode */ }
   if (musicWanted) {

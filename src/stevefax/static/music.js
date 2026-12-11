@@ -1,9 +1,10 @@
-// stevefax music: original easy-listening jazz, made live with Web Audio. Electric piano
-// chords, walking bass, brushed drums and a vibraphone melody over jazz progressions that
-// change every 8 bars, with a key change every 32. Nothing is recorded: every note is generated.
+// stevefax music: original background music, made live with Web Audio over jazz progressions
+// that change every 8 bars, with a key change every 32. Nothing is recorded: every note is
+// generated. Styles: jazz (electric piano, walking bass, brushes, vibes), bossa, synth (pads,
+// arpeggios, drum machine), ambient (slow pads, no drums) and chip (square-wave arpeggios).
 "use strict";
 window.SteveMusic = (function () {
-  var BPM = 86, BEAT = 60 / BPM, STEP = BEAT / 2, SWING = STEP * 0.32;
+  var BEAT = 60 / 86, STEP = BEAT / 2, SWING = STEP * 0.32, echo = null, style = "jazz";
   var QUAL = { maj9: [4, 7, 11, 14], m9: [3, 7, 10, 14], dom9: [4, 10, 14, 21], m7: [3, 7, 10], maj6: [4, 7, 9, 14] };
   var PROGS = [
     [[0, "maj9"], [9, "m9"], [2, "m9"], [7, "dom9"]],
@@ -23,7 +24,7 @@ window.SteveMusic = (function () {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain(); master.gain.value = 0;
     var tone = ctx.createBiquadFilter(); tone.type = "lowpass"; tone.frequency.value = 5200;
-    var echo = ctx.createDelay(1); echo.delayTime.value = BEAT * 0.75;
+    echo = ctx.createDelay(2); echo.delayTime.value = BEAT * 0.75;
     var fb = ctx.createGain(); fb.gain.value = 0.22;
     var wet = ctx.createGain(); wet.gain.value = 0.18;
     master.connect(tone); tone.connect(ctx.destination);
@@ -81,6 +82,33 @@ window.SteveMusic = (function () {
     o.connect(g); g.connect(master); env(g, t, 0.22, 0.004, 0.2); o.start(t); o.stop(t + 0.3);
   }
 
+  // a plain oscillator note through a low-pass filter: plucks, chip squares, synth bass
+  function note(t, m, len, type, vol, cutoff) {
+    var o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = type; o.frequency.value = hz(m); lp.type = "lowpass"; lp.frequency.value = cutoff;
+    o.connect(lp); lp.connect(g); g.connect(master); env(g, t, vol, 0.005, len);
+    o.start(t); o.stop(t + len + 0.1);
+  }
+
+  // a slow synth pad: two detuned saws, swelling in and fading out
+  function pad(t, m, len, vol) {
+    var lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    lp.type = "lowpass"; lp.frequency.value = 1100; lp.connect(g); g.connect(master);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + len * 0.3);
+    g.gain.linearRampToValueAtTime(vol * 0.7, t + len); g.gain.exponentialRampToValueAtTime(0.0001, t + len + 1.5);
+    [-7, 7].forEach(function (c) {
+      var o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = hz(m); o.detune.value = c;
+      o.connect(lp); o.start(t); o.stop(t + len + 1.6);
+    });
+  }
+
+  function snare(t, vel) {
+    var s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noise; bp.type = "bandpass"; bp.frequency.value = 1800; bp.Q.value = 0.7;
+    s.connect(bp); bp.connect(g); g.connect(master); env(g, t, 0.12 * vel, 0.003, 0.14);
+    s.start(t, Math.random() * 0.5); s.stop(t + 0.2);
+  }
+
   function chordAt(n) { return prog[n % 4]; }
 
   function voicing(c) {
@@ -102,7 +130,7 @@ window.SteveMusic = (function () {
     return target + pick([-1, 1, 2]);
   }
 
-  function melody(t, c) {
+  function melody(t, c, voice) {
     var tones = QUAL[c[1]].map(function (iv) { return (key + c[0] + iv) % 12; });
     var scale = SCALE.map(function (s) { return (key + s) % 12; });
     var choices = [];
@@ -110,11 +138,59 @@ window.SteveMusic = (function () {
     choices = choices.filter(function (m) { return Math.abs(m - lead) <= 4; });
     var strong = choices.filter(function (m) { return tones.indexOf(m % 12) >= 0; });
     lead = (strong.length && Math.random() < 0.65) ? pick(strong) : pick(choices.length ? choices : [72]);
-    vibes(t, lead, STEP * pick([1, 2, 3]));
+    (voice || vibes)(t, lead, STEP * pick([1, 2, 3]));
+  }
+
+  function root(c) { return 36 + ((key + c[0]) % 12); }
+  function square(t, m, len) { note(t, m, len, "square", 0.035, 5000); }
+
+  var STYLES = {
+    jazz: { bpm: 86, swing: 0.32, play: jazz },
+    bossa: { bpm: 132, swing: 0, play: function (t, s, c, nextC) {
+      if (s === 0 || s === 3 || s === 6) voicing(c).forEach(function (m, i) { piano(t + i * 0.01, m, BEAT * 0.6, 0.7); });
+      if (s === 0 || s === 7) bass(t, root(c), BEAT * 0.7);
+      if (s === 3 || s === 4) bass(t, root(c) + 7, BEAT * 0.45);
+      if (s === 0 || s === 3 || s === 6) brush(t, 0.55); else brush(t, 0.25);
+      if (phrase && s % 2 === 0 && Math.random() < 0.35) melody(t, c);
+    } },
+    synth: { bpm: 108, swing: 0, play: function (t, s, c) {
+      var v = voicing(c);
+      if (s === 0 && bar % 2 === 0) v.forEach(function (m) { pad(t, m, BEAT * 8, 0.035); });
+      note(t, v[step % v.length] + 12, STEP * 0.9, "sawtooth", 0.03, 2400);
+      if (s % 2 === 0) note(t, root(c) + (s % 4 ? 12 : 0), STEP * 0.8, "sawtooth", 0.1, 500);
+      if (s % 2 === 0) kick(t);
+      if (s === 2 || s === 6) snare(t, 1);
+      if (s % 2 === 1) brush(t, 0.5);
+    } },
+    ambient: { bpm: 60, swing: 0, play: function (t, s, c) {
+      if (s === 0 && bar % 2 === 0) {
+        voicing(c).forEach(function (m) { pad(t, m, BEAT * 8, 0.04); });
+        bass(t, root(c), BEAT * 7);
+      }
+      if (s % 2 === 0 && Math.random() < 0.18) melody(t, c);
+    } },
+    chip: { bpm: 140, swing: 0, play: function (t, s, c) {
+      var v = voicing(c);
+      note(t, v[step % v.length] + 12, STEP * 0.6, "square", 0.025, 6000);
+      if (s % 2 === 0) note(t, root(c) + (s % 4 ? 12 : 0), STEP * 0.9, "square", 0.06, 1800);
+      if (s === 0 || s === 4) kick(t);
+      if (s === 2 || s === 6) snare(t, 0.7);
+      if (phrase && s % 2 === 0 && Math.random() < 0.5) melody(t, c, square);
+    } }
+  };
+
+  function useStyle(name) {
+    style = STYLES[name] ? name : "jazz";
+    BEAT = 60 / STYLES[style].bpm; STEP = BEAT / 2; SWING = STEP * STYLES[style].swing;
+    if (echo) echo.delayTime.value = BEAT * 0.75;
   }
 
   function play(t) {
     var s = step % 8, c = chordAt(bar), nextC = chordAt(bar + 1);
+    STYLES[style].play(t, s, c, nextC);
+  }
+
+  function jazz(t, s, c, nextC) {
     if (s === 0 || s === 3 || (s === 6 && Math.random() < 0.3)) {
       var len = s === 0 ? BEAT * 1.4 : BEAT * 0.8, vel = s === 0 ? 1 : 0.75;
       voicing(c).forEach(function (m, i) { piano(t + i * 0.012, m, len, vel); });
@@ -164,6 +240,8 @@ window.SteveMusic = (function () {
 
   return {
     start: start, stop: stop,
+    styles: function () { return Object.keys(STYLES); },
+    style: function (name) { if (name) useStyle(name); return style; },
     toggle: function () { if (on) stop(); else start(); return on; },
     isOn: function () { return on; },
     blocked: function () { return !!ctx && ctx.state !== "running"; }

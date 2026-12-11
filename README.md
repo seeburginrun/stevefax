@@ -39,6 +39,18 @@ walking bass, brushed drums and a vibraphone tune. The progressions change every
 the key every 32, so it doesn't loop. Browsers only play sound after a click or a key press, so
 it starts on the first one if it was on last time.
 
+**Style** (or the S key) changes what it plays, and the choice is kept in the browser:
+
+| Style | What |
+|---|---|
+| Jazz | Electric piano, walking bass, brushes and vibes (the default) |
+| Bossa | A bossa nova lilt: piano, bass on the off-beats, rim clicks |
+| Synth | Pads, an arpeggio and a drum machine |
+| Ambient | Slow pads and the odd note, no drums |
+| Chip | Square-wave arpeggios, as a home computer would play them |
+
+`?style=synth` (or any of the others) picks one from the address.
+
 ## Fastext Quiz
 
 Page 700 is a quiz. Press red to start a round of 10 questions. Each has four answers, one on
