@@ -9,6 +9,8 @@ import html
 import json
 import logging
 import re
+import time
+import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,7 +21,7 @@ import httpx
 
 log = logging.getLogger(__name__)
 
-RESERVED = {400: 400, 600: 629, 700: 700, 800: 800}  # weather, TV, quiz, home (first: last)
+RESERVED = {400: 400, 600: 629, 700: 700, 800: 800, 850: 850}  # weather, TV, quiz, home, Plex
 STORIES = 29  # pages after the feed's index page: 101 is the index, 102-130 the stories
 MAX_BYTES = 3 * 1024 * 1024
 REFRESH_S = 300
@@ -80,7 +82,8 @@ def validate(name: str, url: str, page: int, others: list[Feed]) -> str | None:
         return "Pick a page from 101 to 899 (100 is the index)."
     for first, last in RESERVED.items():
         if page <= last and first <= page + STORIES:
-            what = {400: "the weather", 600: "the TV listings", 700: "the quiz"}.get(first, "Home Assistant")
+            names = {400: "the weather", 600: "the TV listings", 700: "the quiz", 800: "Home Assistant"}
+            what = names.get(first, "Plex")
             return f"Pages {first}-{last} are {what}: pick a page below {first - STORIES} or above {last}."
     for f in others:
         if abs(f.page - page) <= STORIES:
@@ -108,6 +111,17 @@ class Feeds:
         from stevefax.ha import Home
 
         self.home = Home(data)
+        from stevefax.plex import Plex
+
+        self.plex = Plex(data)
+        self.flash: dict[str, Any] = {}  # the newsflash on every screen: id, title, text, until
+        self.plex.on_start = lambda title, text: self.set_flash(title, text, 20)
+
+    def set_flash(self, title: str, text: str, seconds: int) -> None:
+        """Show a newsflash on every screen for ``seconds``; an empty text clears it."""
+        self.flash.clear()
+        if text:
+            self.flash.update(id=uuid.uuid4().hex, title=title, text=text, until=time.time() + seconds)
 
     # ------------------------------------------------------------ files
 

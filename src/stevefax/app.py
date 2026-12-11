@@ -6,7 +6,6 @@ import html
 import os
 import secrets
 import time
-import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -28,7 +27,7 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        loops = [feeds.loop(), feeds.home.loop(feeds.transport)] if start_loop else []
+        loops = [feeds.loop(), feeds.home.loop(feeds.transport), feeds.plex.loop(feeds.transport)] if start_loop else []
         tasks = [asyncio.create_task(c) for c in loops]
         yield
         for task in tasks:
@@ -107,6 +106,17 @@ placeholder="{"Saved: leave empty to keep it" if ha["token_set"] else "From your
 <p class=hint>The token stays in settings.json on this server; pages only show the states. Make
 it on a Home Assistant user that isn't an administrator. Leave the address empty to turn it off.
 {f"<br><span class=err>{html.escape(feeds.home.error)}</span>" if feeds.home.error else ""}</p>
+<h2>Plex (page 850)</h2>
+<form method=post action=/settings/plex class=add>
+<label>Address <input name=url type=url value="{html.escape(feeds.plex.url)}" placeholder=http://192.168.1.20:32400></label>
+<label>Token <input name=token type=password autocomplete=off
+placeholder="{"Saved: leave empty to keep it" if feeds.plex.token else "Your Plex token (X-Plex-Token)"}"></label>
+<label><input type=checkbox name=announce value=1{" checked" if feeds.plex.announce else ""}>
+A newsflash on every screen when something starts playing</label>
+<button>Save</button></form>
+<p class=hint>Page 850 shows what's playing, with each poster in block graphics. The token stays in
+settings.json on this server. Leave the address empty to turn it off.
+{f"<br><span class=err>{html.escape(feeds.plex.error)}</span>" if feeds.plex.error else ""}</p>
 <h2>Newsflash</h2>
 <p class=hint>Home Assistant (or anything else) can put a flashing message on every screen:
 <code>POST http://{host}/api/flash</code> with the header
@@ -177,7 +187,15 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
             await feeds.home.refresh(client)
         return RedirectResponse("/settings", status_code=303)
 
-    flash: dict[str, object] = {}
+    @app.post("/settings/plex")
+    async def plex_settings(request: Request, url: str = Form(""), token: str = Form(""), announce: str = Form("")):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if err := feeds.plex.configure(url, token, announce == "1"):
+            return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
+        async with httpx.AsyncClient(timeout=10, transport=feeds.transport) as client:
+            await feeds.plex.refresh(client)
+        return RedirectResponse("/settings", status_code=303)
 
     @app.post("/api/flash")
     async def post_flash(request: Request) -> JSONResponse:
@@ -191,14 +209,13 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
             seconds = min(max(int(body.get("seconds", 30)), 5), 3600)
         except (ValueError, TypeError, AttributeError):
             return JSONResponse({"error": "send JSON: text, and optionally title and seconds"}, status_code=400)
-        flash.clear()
-        if text_:
-            flash.update(id=uuid.uuid4().hex, title=title, text=text_, until=time.time() + seconds)
+        feeds.set_flash(title, text_, seconds)
         return JSONResponse({"ok": True})
 
     @app.get("/api/flash")
     async def get_flash() -> JSONResponse:
-        live = flash if flash and float(flash["until"]) > time.time() else {}  # type: ignore[arg-type]
+        flash = feeds.flash
+        live = flash if flash and flash["until"] > time.time() else {}
         return JSONResponse({k: v for k, v in live.items() if k != "until"}, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/quiz")

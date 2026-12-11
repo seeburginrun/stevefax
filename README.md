@@ -30,6 +30,7 @@ You can also click a headline or a coloured link, or use the remote control unde
 | 600 | TV: what's on now on each channel; 601 onwards, each channel's next day |
 | 700 | Fastext Quiz: 10 questions a round, answered with the coloured keys |
 | 800 | Home: the states of the Home Assistant entities you choose |
+| 850 | Now Playing: what's on Plex, with each poster in block graphics |
 | others | Your feeds, each on its own block of pages |
 
 ## Music
@@ -66,7 +67,19 @@ that isn't an administrator (Profile, Security tab). Page 800 then shows each en
 state, read every 30 seconds. The token is kept in `settings.json` on the server and never sent
 to the browser.
 
-### Newsflash
+## Plex
+
+On `/settings`, give the Plex address (such as `http://192.168.1.20:32400`) and a Plex token. Page
+850 then shows everything playing, one subpage each: the poster in teletext block graphics, the
+title, who's watching on what, and a progress bar. It's read every 15 seconds.
+
+With **A newsflash when something starts playing** ticked (the default), every screen flashes
+"Heather is watching Bluey S02 E05: Sleepytime" for 20 seconds when a new stream starts.
+
+The posters bend one rule: a real set could only change colour a few times a row, but here each
+cell has its own two colours, so posters stay recognisable.
+
+## Newsflash
 
 Home Assistant can put a flashing message on every screen showing stevefax. The settings page
 shows the token. In Home Assistant's `configuration.yaml`, with the token in `secrets.yaml`:

@@ -24,6 +24,7 @@ WEATHER = 400
 TV = 600
 QUIZ = 700
 HOME = 800
+NOW = 850
 
 Row = dict[str, Any]
 
@@ -105,6 +106,12 @@ def when(iso: str) -> str:
     return f"{t:%H:%M %a %d %b}"
 
 
+def clock(ms: int) -> str:
+    """1:02:33, or 4:05 under an hour."""
+    s = ms // 1000
+    return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
+
+
 def wrapped(s: str, fg: str, width: int = W - 2) -> list[Row]:
     return [text(f" {line}", fg) for line in textwrap.wrap(s, width)]
 
@@ -119,7 +126,7 @@ class Pages:
         return [c for c in self.feeds.tv.channels if c in g]
 
     def numbers(self) -> list[int]:
-        out = [INDEX, WEATHER, TV, QUIZ, HOME, *(TV + 1 + i for i in range(len(self.tv_channels())))]
+        out = [INDEX, WEATHER, TV, QUIZ, HOME, NOW, *(TV + 1 + i for i in range(len(self.tv_channels())))]
         for f in self.feeds.feeds:
             out += [f.page, *(f.page + 1 + i for i in range(len(f.stories)))]
         return sorted(set(out))
@@ -146,6 +153,8 @@ class Pages:
             return self.quiz()
         if n == HOME:
             return self.home()
+        if n == NOW:
+            return self.now_playing()
         chans = self.tv_channels()
         if n == TV:
             return self.listings()
@@ -166,6 +175,7 @@ class Pages:
         rows += [text(""), text(" SECTIONS", "y")]
         extra = [("Weather", WEATHER), ("Quiz", QUIZ)] + ([("TV", TV)] if self.feeds.tv.country else [])
         extra += [("Home", HOME)] if self.feeds.home.on else []
+        extra += [("Now Playing", NOW)] if self.feeds.plex.on else []
         sections = sorted([(f.name, f.page) for f in fs] + extra, key=lambda s: s[1])
         rows += [
             {
@@ -337,9 +347,49 @@ class Pages:
             body += [text(""), *wrapped(f"Last try failed: {h.error}", "r")]
         return {"page": HOME, "subpages": split("Home", head, body), "fastext": fast}
 
+    def now_playing(self) -> dict[str, Any]:
+        """Plex: one subpage for each thing playing, its poster in block graphics on the left."""
+        px = self.feeds.plex
+        fast = [("Home", HOME) if self.feeds.home.on else ("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ),
+                ("Index", INDEX)]  # fmt: skip
+        if not px.on or not px.playing:
+            msg = ("Nothing is playing on Plex right now." if px.on
+                   else "Connect Plex on the settings page (/settings) to see what's playing.")  # fmt: skip
+            body: list[Row | list[Row]] = [*wrapped(msg, "w")]
+            if px.error:
+                body += [text(""), *wrapped(f"Last try failed: {px.error}", "r")]
+            return {"page": NOW, "subpages": split("Now Playing", [], body), "fastext": fast}
+        n = len(px.playing)
+        subs = [self._playing(p, px.posters.get(p.thumb), f"{i + 1}/{n}" if n > 1 else "")
+                for i, p in enumerate(px.playing)]  # fmt: skip
+        return {"page": NOW, "subpages": subs, "fastext": fast}
+
+    @staticmethod
+    def _playing(p: Any, art: list[list[dict[str, str]]] | None, sub: str) -> list[Row]:
+        art = art or [[{"t": " " * 14, "fg": "w", "bg": "k"}]] * 14
+        right: list[tuple[str, str]] = [(line, "y") for line in textwrap.wrap(p.title, 23)[:3]]
+        right += [(line, "c") for line in textwrap.wrap(p.subtitle, 23)[:2]]
+        right += [(p.detail, "w")] if p.detail else []
+        right += [("", "w"), (p.user, "g"), (p.device, "w")]
+        right += [(p.state.capitalize(), {"playing": "g", "paused": "r"}.get(p.state, "w"))]
+        rows: list[Row] = [band("Now Playing", sub), text("")]
+        for r in range(14):
+            line, fg = right[r] if r < len(right) else ("", "w")
+            rows.append({"cells": [{"t": " ", "fg": "w", "bg": "k"}, *art[r],
+                                   {"t": f"  {line}"[:25].ljust(25), "fg": fg, "bg": "k"}]})  # fmt: skip
+        rows.append(text(""))
+        if p.duration:
+            fill = round(38 * min(p.offset / p.duration, 1))
+            rows.append({"cells": [{"t": " ", "fg": "w", "bg": "k"}, {"t": "█" * fill, "fg": "y", "bg": "k"},
+                                   {"t": " " * (38 - fill) + " ", "fg": "w", "bg": "b"}]})  # fmt: skip
+            left = f"{max(p.duration - p.offset, 0) // 60000} min left "
+            spent = f" {clock(p.offset)} / {clock(p.duration)}"
+            rows.append(text(spent + left.rjust(W - len(spent)), "c"))
+        return rows
+
     def tour(self) -> list[int]:
         """The pages TV mode shows, in order: the index, the weather, then each section."""
-        out = [INDEX, WEATHER, *([HOME] if self.feeds.home.on else []), TV]
+        out = [INDEX, WEATHER, *([HOME] if self.feeds.home.on else []), *([NOW] if self.feeds.plex.playing else []), TV]
         out += [TV + 1 + i for i in range(len(self.tv_channels()))]
         for f in self.feeds.feeds:
             out += [f.page, *(f.page + 1 + i for i in range(len(f.stories)))]

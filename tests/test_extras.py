@@ -118,7 +118,11 @@ def test_quiz_api(tmp_path: Path) -> None:
 
 
 STATES = [
-    {"entity_id": "sensor.lounge_temp", "state": "20.53", "attributes": {"friendly_name": "Lounge", "unit_of_measurement": "°C"}},  # noqa: E501
+    {
+        "entity_id": "sensor.lounge_temp",
+        "state": "20.53",
+        "attributes": {"friendly_name": "Lounge", "unit_of_measurement": "°C"},
+    },  # noqa: E501
     {"entity_id": "light.hall", "state": "on", "attributes": {"friendly_name": "Hall light"}},
     {"entity_id": "sensor.other", "state": "1", "attributes": {}},
 ]
@@ -175,3 +179,62 @@ def test_flash_api(tmp_path: Path) -> None:
         assert c.post("/api/flash", json={"text": ""}, headers=auth).status_code == 200
         assert c.get("/api/flash").json() == {}
         assert token in c.get("/settings").text
+
+
+def test_picture_to_block_graphics() -> None:
+    from PIL import Image
+
+    from stevefax.mosaic import picture
+
+    img = Image.new("RGB", (40, 60), (255, 0, 0))
+    img.paste((0, 0, 255), (0, 30, 40, 60))  # top half red, bottom half blue
+    art = picture(img, 4, 4)
+    assert len(art) == 4 and all(sum(len(c["t"]) for c in row) == 4 for row in art)
+    assert art[0] == [{"t": "    ", "fg": "r", "bg": "r"}] and art[3][0]["bg"] == "b"
+
+
+SESSION = {
+    "type": "episode", "title": "Sleepytime", "grandparentTitle": "Bluey", "parentIndex": 2, "index": 5,
+    "grandparentThumb": "/library/metadata/1/thumb/1", "viewOffset": 60000, "duration": 420000,
+    "sessionKey": "7", "ratingKey": "99", "User": {"title": "Heather"},
+    "Player": {"title": "Living Room", "state": "playing"},
+}  # fmt: skip
+
+
+def test_plex_now_playing_and_start_flash(tmp_path: Path) -> None:
+    import asyncio
+    import io
+
+    from PIL import Image
+
+    sessions: list[dict] = []
+    buf = io.BytesIO()
+    Image.new("RGB", (112, 168), (255, 255, 0)).save(buf, "JPEG")
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.headers["x-plex-token"] == "tok"
+        if req.url.path == "/status/sessions":
+            return httpx.Response(200, json={"MediaContainer": {"size": len(sessions), "Metadata": sessions}})
+        return httpx.Response(200, content=buf.getvalue(), headers={"content-type": "image/jpeg"})
+
+    feeds = Feeds(tmp_path, transport=httpx.MockTransport(handler))
+    assert feeds.plex.configure("http://plex:32400", "tok") is None
+
+    async def go() -> None:
+        async with httpx.AsyncClient(transport=feeds.transport) as c:
+            await feeds.plex.refresh(c)
+
+    asyncio.run(go())  # nothing playing at the first look
+    sessions.append(SESSION)
+    asyncio.run(go())
+    assert feeds.flash["text"] == "Heather is watching Bluey S02 E05: Sleepytime"
+    page = Pages(feeds).page(850)
+    assert page is not None
+    lines = ["".join(c["t"] for c in r["cells"]) for r in page["subpages"][0]]
+    assert all(len(s) == 40 for s in lines[1:])
+    assert "Sleepytime" in lines[2] and "Bluey" in lines[3] and "S02 E05" in lines[4]
+    assert page["subpages"][0][2]["cells"][1] == {"t": " " * 14, "fg": "y", "bg": "y"}  # a yellow poster
+    assert lines[-1].startswith(" 1:00 / 7:00") and lines[-1].endswith("6 min left ")
+    feeds.flash.clear()
+    asyncio.run(go())  # still the same thing: no second flash
+    assert feeds.flash == {}

@@ -5,6 +5,10 @@ three older block characters) give every one of the 64 shapes, and the Bedstead 
 as the real thing did. Art is a list of strings, ``#`` for a lit pixel.
 """
 
+from collections import Counter
+
+from PIL import Image, ImageEnhance, ImageOps
+
 FULL, LEFT, RIGHT = "█", "▌", "▐"
 
 
@@ -169,3 +173,44 @@ ICONS = {
         "            ",
     ],
 }
+
+
+# the teletext eight, for turning pictures into block graphics
+COLOURS = {"k": (0, 0, 0), "r": (255, 0, 0), "g": (0, 255, 0), "y": (255, 255, 0),
+           "b": (0, 0, 255), "m": (255, 0, 255), "c": (0, 255, 255), "w": (255, 255, 255)}  # fmt: skip
+
+
+def picture(img: Image.Image, cols: int, rows: int) -> list[list[dict[str, str]]]:
+    """A picture as ``rows`` rows of ``cols`` block-graphic cells: cropped to fit, snapped to the
+    eight colours with dithering, then each cell drawn in its two commonest colours. (A real set
+    could change colour only a few times a row; one pair a cell keeps posters recognisable.)"""
+    names = list(COLOURS)
+    img = ImageOps.fit(img.convert("RGB"), (cols * 2, rows * 3), Image.Resampling.LANCZOS)
+    img = ImageEnhance.Contrast(ImageEnhance.Color(img).enhance(1.6)).enhance(1.2)
+    pal = Image.new("P", (1, 1))
+    pal.putpalette([v for c in COLOURS.values() for v in c] * 32)
+    q = img.quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG)
+    px = q.load()
+    assert px is not None
+
+    def dist(a: int, b: int) -> int:
+        return sum((x - y) ** 2 for x, y in zip(COLOURS[names[a]], COLOURS[names[b]], strict=True))
+
+    out = []
+    for cy in range(rows):
+        row: list[dict[str, str]] = []
+        for cx in range(cols):
+            idx = [int(px[cx * 2 + dx, cy * 3 + dy]) % 8 for dy in range(3) for dx in range(2)]
+            common = Counter(idx).most_common(2)
+            bg, fg = common[0][0], common[-1][0]
+            bits = 0
+            for i, v in enumerate(idx):
+                if v != bg and (v == fg or dist(v, fg) <= dist(v, bg)):
+                    bits |= 1 << i
+            c = {"t": cell(bits), "fg": names[fg], "bg": names[bg]}
+            if row and row[-1]["fg"] == c["fg"] and row[-1]["bg"] == c["bg"]:
+                row[-1]["t"] += c["t"]
+            else:
+                row.append(c)
+        out.append(row)
+    return out
