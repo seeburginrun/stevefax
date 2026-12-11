@@ -1,0 +1,184 @@
+"""The feed list (``feeds.json``) and the stories fetched from each feed (``cache.json``).
+
+Each feed owns a block of pages: its index at ``page`` and one page per story after it, up to
+``STORIES`` stories or the next feed's page, whichever comes first.
+"""
+
+import asyncio
+import html
+import json
+import logging
+import re
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import feedparser
+import httpx
+
+log = logging.getLogger(__name__)
+
+STORIES = 29  # pages after the feed's index page: 101 is the index, 102-130 the stories
+MAX_BYTES = 3 * 1024 * 1024
+REFRESH_S = 300
+DEFAULT_FEEDS = [
+    {"name": "News", "url": "https://feeds.bbci.co.uk/news/rss.xml", "page": 101},
+    {"name": "World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "page": 140},
+    {"name": "Sport", "url": "https://feeds.bbci.co.uk/sport/rss.xml", "page": 301},
+    {"name": "Technology", "url": "https://feeds.bbci.co.uk/news/technology/rss.xml", "page": 501},
+]
+
+
+@dataclass
+class Story:
+    title: str
+    summary: str
+    link: str = ""
+    published: str = ""  # ISO time, or empty
+
+
+@dataclass
+class Feed:
+    name: str
+    url: str
+    page: int
+    stories: list[Story] = field(default_factory=list)
+    fetched: str = ""  # ISO time of the last good fetch
+    error: str = ""
+
+
+def clean(text: str) -> str:
+    """Plain text from a feed's HTML: tags dropped, entities decoded, spaces squeezed."""
+    text = re.sub(r"<[^>]+>", " ", text or "")
+    text = html.unescape(text).replace(" ", " ")
+    text = text.translate(str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "..."}))
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def parse(body: bytes) -> list[Story]:
+    d = feedparser.parse(body)
+    out = []
+    for e in d.entries:
+        title = clean(e.get("title", ""))
+        if not title:
+            continue
+        when = e.get("published_parsed") or e.get("updated_parsed")
+        published = datetime(*when[:6], tzinfo=UTC).isoformat() if when else ""
+        out.append(Story(title, clean(e.get("summary", "")), e.get("link", ""), published))
+    return out[:STORIES]
+
+
+def validate(name: str, url: str, page: int, others: list[Feed]) -> str | None:
+    """An error message, or None when the feed can be added."""
+    if not name.strip() or len(name.strip()) > 20:
+        return "Give it a name of up to 20 characters."
+    if not re.match(r"^https?://[^\s/]+", url.strip()):
+        return "The address must start with http:// or https://."
+    if not 101 <= page <= 899:
+        return "Pick a page from 101 to 899 (100 is the index)."
+    for f in others:
+        if abs(f.page - page) <= STORIES:
+            return f"Page {page} is too close to {f.name} on {f.page}: leave {STORIES + 1} pages between feeds."
+    return None
+
+
+class Feeds:
+    """The feeds, their cached stories, and the loop that refreshes them."""
+
+    def __init__(self, data: Path, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self.data = data
+        data.mkdir(parents=True, exist_ok=True)
+        self.transport = transport
+        self.feeds: list[Feed] = self._load()
+
+    # ------------------------------------------------------------ files
+
+    def _load(self) -> list[Feed]:
+        conf = self.data / "feeds.json"
+        raw = json.loads(conf.read_text(encoding="utf-8")) if conf.exists() else DEFAULT_FEEDS
+        cache: dict[str, Any] = {}
+        if (self.data / "cache.json").exists():
+            try:
+                cache = json.loads((self.data / "cache.json").read_text(encoding="utf-8"))
+            except ValueError:
+                cache = {}
+        feeds = []
+        for f in raw:
+            c = cache.get(f["url"], {})
+            feeds.append(
+                Feed(
+                    f["name"],
+                    f["url"],
+                    int(f["page"]),
+                    [Story(**s) for s in c.get("stories", [])],
+                    c.get("fetched", ""),
+                )
+            )
+        return sorted(feeds, key=lambda f: f.page)
+
+    def _write(self, name: str, data: Any) -> None:
+        tmp = self.data / f"{name}.tmp"
+        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        tmp.replace(self.data / name)
+
+    def save(self) -> None:
+        self.feeds.sort(key=lambda f: f.page)
+        self._write("feeds.json", [{"name": f.name, "url": f.url, "page": f.page} for f in self.feeds])
+
+    def save_cache(self) -> None:
+        self._write(
+            "cache.json", {f.url: {"stories": [asdict(s) for s in f.stories], "fetched": f.fetched} for f in self.feeds}
+        )
+
+    # ------------------------------------------------------------ changes
+
+    def add(self, name: str, url: str, page: int) -> str | None:
+        if err := validate(name, url, page, self.feeds):
+            return err
+        self.feeds.append(Feed(name.strip(), url.strip(), page))
+        self.save()
+        return None
+
+    def remove(self, page: int) -> None:
+        self.feeds = [f for f in self.feeds if f.page != page]
+        self.save()
+        self.save_cache()
+
+    # ------------------------------------------------------------ fetching
+
+    async def fetch(self, client: httpx.AsyncClient, feed: Feed) -> None:
+        try:
+            async with client.stream("GET", feed.url) as r:
+                r.raise_for_status()
+                body = b""
+                async for chunk in r.aiter_bytes():
+                    body += chunk
+                    if len(body) > MAX_BYTES:
+                        raise ValueError("feed is larger than 3 MB")
+            stories = parse(body)
+            if not stories:
+                raise ValueError("no stories in the feed")
+            feed.stories, feed.error = stories, ""
+            feed.fetched = datetime.now(UTC).isoformat()
+        except (httpx.HTTPError, ValueError) as e:
+            feed.error = f"{type(e).__name__}: {e}"[:200]
+            log.warning("feed %s: %s", feed.name, feed.error)
+
+    async def refresh(self) -> None:
+        async with httpx.AsyncClient(
+            timeout=15,
+            follow_redirects=True,
+            transport=self.transport,
+            headers={"User-Agent": "stevefax/0.1 (RSS reader)"},
+        ) as client:
+            await asyncio.gather(*(self.fetch(client, f) for f in list(self.feeds)))
+        self.save_cache()
+
+    async def loop(self) -> None:
+        while True:
+            try:
+                await self.refresh()
+            except Exception:
+                log.exception("refresh failed")
+            await asyncio.sleep(REFRESH_S)

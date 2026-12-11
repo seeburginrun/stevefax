@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>stevefax</title>
+  <link rel="preload" href="/static/bedstead.otf" as="font" type="font/otf" crossorigin>
+  <link rel="stylesheet" href="/static/stevefax.css">
+</head>
+<body>
+  <main>
+    <div class="frame" id="frame">
+      <div class="screen" id="screen" role="document" aria-live="polite" aria-label="Teletext page"></div>
+    </div>
+    <nav class="pad" aria-label="Remote control">
+      <div class="digits">
+        <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+        <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+        <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+        <button data-key="ArrowLeft" aria-label="Previous page">&lt;</button><button data-key="0">0</button>
+        <button data-key="ArrowRight" aria-label="Next page">&gt;</button>
+      </div>
+      <div class="fast">
+        <button class="r" data-key="r" aria-label="Red link">&nbsp;</button>
+        <button class="g" data-key="g" aria-label="Green link">&nbsp;</button>
+        <button class="y" data-key="y" aria-label="Yellow link">&nbsp;</button>
+        <button class="c" data-key="c" aria-label="Cyan link">&nbsp;</button>
+      </div>
+      <p class="links"><a id="story" href="#" target="_blank" rel="noopener" hidden>Full story</a>
+        <a href="/settings">Feeds</a></p>
+    </nav>
+  </main>
+  <script src="/static/stevefax.js" defer></script>
+</body>
+</html>

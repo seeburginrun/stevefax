@@ -1,0 +1,36 @@
+@font-face { font-family: "Bedstead"; src: url("/static/bedstead.otf") format("opentype"); font-display: block; }
+
+:root { color-scheme: dark; --k: #000; --r: #f00; --g: #0f0; --y: #ff0; --b: #00f; --m: #f0f; --c: #0ff; --w: #fff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; color: #fff; }
+body { font-family: "Bedstead", ui-monospace, monospace; }
+main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 8px; }
+
+/* the screen is laid out at a fixed size, then scaled to a 4:3 box that fits the window */
+.frame { position: relative; width: var(--fw, 640px); height: var(--fh, 480px); overflow: hidden; }
+.screen { position: absolute; top: 0; left: 0; transform-origin: 0 0; font-size: 20px; line-height: 20px; white-space: pre; }
+.row { display: flex; height: 20px; }
+.row.dh { height: 40px; }
+.row.dh span { display: inline-block; height: 40px; line-height: 20px; }
+.row.dh span > i { display: inline-block; font-style: normal; transform: scaleY(2); transform-origin: 0 0; }
+.row span { display: inline-block; }
+.row a { text-decoration: none; cursor: pointer; }
+.row a:hover { text-decoration: underline; }
+.row a:focus-visible { outline: 2px solid var(--w); outline-offset: -2px; }
+.fk { color: var(--k); } .fr { color: var(--r); } .fg { color: var(--g); } .fy { color: var(--y); } .fb { color: var(--b); }
+.fm { color: var(--m); } .fc { color: var(--c); } .fw { color: var(--w); }
+.bk { background: var(--k); } .br { background: var(--r); } .bg { background: var(--g); } .by { background: var(--y); }
+.bb { background: var(--b); } .bm { background: var(--m); } .bc { background: var(--c); } .bw { background: var(--w); }
+
+/* the remote control: big targets for phones, out of the way on a big screen */
+.pad { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.digits { display: grid; grid-template-columns: repeat(3, 48px); gap: 6px; }
+.fast { display: grid; grid-template-columns: repeat(4, 48px); gap: 6px; }
+.pad button { font: inherit; font-size: 20px; height: 44px; border: 2px solid #444; background: #111; color: #fff; cursor: pointer; }
+.pad button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.fast .r { background: var(--r); } .fast .g { background: var(--g); } .fast .y { background: var(--y); } .fast .c { background: var(--c); }
+.links { display: flex; gap: 16px; margin: 0; }
+.links a { color: var(--c); }
+@media (max-width: 600px) { .pad { flex-direction: column-reverse; } .fast { grid-template-columns: repeat(4, 64px); } .digits { grid-template-columns: repeat(3, 64px); } }
+@media (min-width: 1100px) and (min-height: 800px) { .pad { opacity: .35; } .pad:hover, .pad:focus-within { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .screen { transition: none; } }

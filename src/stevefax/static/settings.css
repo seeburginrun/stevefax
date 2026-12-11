@@ -1,0 +1,18 @@
+@font-face { font-family: "Bedstead"; src: url("/static/bedstead.otf") format("opentype"); font-display: swap; }
+:root { color-scheme: dark; }
+body { margin: 0; background: #000; color: #fff; font: 16px/1.5 "Bedstead", ui-monospace, monospace; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+h1 { background: #00f; color: #ff0; width: fit-content; padding: 0 .4em; font-size: 28px; }
+h2 { color: #ff0; font-size: 20px; margin-top: 32px; }
+a { color: #0ff; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #333; vertical-align: top; }
+th { color: #0ff; }
+td.url { word-break: break-all; color: #ccc; }
+.err { color: #f66; }
+.hint { color: #ccc; max-width: 60ch; }
+form.add { display: grid; gap: 12px; max-width: 560px; }
+label { display: grid; gap: 4px; }
+input, button { font: inherit; padding: 6px 8px; background: #111; color: #fff; border: 2px solid #555; }
+input:focus-visible, button:focus-visible { outline: 2px solid #ff0; outline-offset: 2px; }
+button { cursor: pointer; width: fit-content; }
