@@ -100,6 +100,7 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
         return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1"><title>stevefax settings</title>
 <meta name=description content="Settings for stevefax: feeds, screens, weather, TV listings, Home Assistant and Plex.">
+<link rel=icon href=/static/favicon.svg type=image/svg+xml>
 <link rel=stylesheet href=/static/settings.css></head><body><div class=wrap>
 <header><h1>stevefax settings</h1><p><a href=/>Back to the pages</a></p>{err}</header>
 <nav class=toc aria-label="Settings sections"><ul>

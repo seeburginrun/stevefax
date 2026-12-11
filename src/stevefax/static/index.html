@@ -7,6 +7,8 @@
   <meta name="description" content="Teletext pages from your news feeds, weather, TV listings, Home Assistant and Plex.">
   <title>stevefax</title>
   <link rel="preload" href="/static/bedstead.otf" as="font" type="font/otf" crossorigin>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icon.png">
   <link rel="stylesheet" href="/static/stevefax.css">
 </head>
 <body>
@@ -15,6 +17,7 @@
       <div class="screen" id="screen" role="document" aria-live="polite" aria-label="Teletext page"></div>
     </div>
     <nav class="pad" aria-label="Remote control">
+      <button id="power" class="power" data-key="o" aria-pressed="true">Power</button>
       <div class="digits">
         <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
         <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>

@@ -17,6 +17,7 @@ text services of the 1980s and 90s: its headlines on one page and a page for eac
 | `m` | Music on or off |
 | `a` | 4:3, the screen as broadcast, or Fill, stretched over the whole window |
 | `x` | CRT: scanlines, glow and a curved-glass edge |
+| `o` | Power: the picture shrinks to a bright line and a dot, as an old TV did. `o` or a number turns it back on |
 
 You can also click a headline or a coloured link, or use the remote control under the screen.
 **Full story** opens the original article.

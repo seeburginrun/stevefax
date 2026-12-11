@@ -14,6 +14,7 @@
   /* the remote: a charcoal body, keys a step lighter, a lit yellow for what's on */
   --remote-body: #17171a; --remote-edge: #2c2c31; --key: #2d2d33; --key-hover: #3b3b42; --key-shadow: #050507;
   --key-label: #ececef; --key-dim: #a3a3ad; --focus: var(--y);
+  --power: #c62a22; --power-hover: #dd3a31;
   /* the CRT filter */
   --crt-glow: rgb(120 160 255 / .12); --crt-line: rgb(0 0 0 / .32); --crt-vignette: rgb(0 0 0 / .55); --clear: rgb(0 0 0 / 0);
 }
@@ -42,7 +43,7 @@ main { min-height: 100%; display: flex; flex-direction: column; align-items: cen
    Fastext keys, the mode keys and the Feeds link beside it. Big targets for phones. */
 .pad {
   display: grid; grid-template-columns: auto auto; gap: 12px 28px; align-items: center;
-  grid-template-areas: "digits ." "digits fast" "digits modes" "digits links" "digits .";
+  grid-template-areas: "digits power" "digits fast" "digits modes" "digits links" "digits .";
   grid-template-rows: 1fr auto auto auto 1fr;
   padding: 16px 24px; background: var(--remote-body); border: 1px solid var(--remote-edge); border-radius: 22px;
   font-family: var(--font-remote);
@@ -60,6 +61,12 @@ main { min-height: 100%; display: flex; flex-direction: column; align-items: cen
 .pad button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--key-shadow); }
 .pad button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .pad button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; transform: none; }
+/* power: the red key at the top, as on every set's remote */
+.pad .power {
+  grid-area: power; justify-self: start; align-self: end; height: 32px; padding: 0 16px; border-radius: 16px;
+  background: var(--power); color: var(--w); font-size: 14px; font-weight: 600;
+}
+.pad .power:hover { background: var(--power-hover); }
 /* Fastext: long coloured bars, as on the real handsets */
 .fast button { height: 26px; border-radius: 13px; }
 .fast .r { background: var(--r); } .fast .g { background: var(--g); } .fast .y { background: var(--y); } .fast .c { background: var(--c); }
@@ -85,7 +92,7 @@ body.tv .pad { display: none; }
 body.tv { cursor: none; }
 /* kiosk (?kiosk=1): a small screen of its own; tap the Fastext row and links to move around */
 body.kiosk .pad { display: none; }
-body.no-remote .digits, body.no-remote .fast { display: none; }
+body.no-remote .digits, body.no-remote .fast, body.no-remote .power { display: none; }
 body.no-controls .modes, body.no-controls .links { display: none; }
 body.kiosk main { padding: 0; gap: 0; }
 body.kiosk { cursor: none; }
@@ -110,7 +117,7 @@ body.kiosk { cursor: none; }
 @media (min-width: 1000px) and (min-height: 601px) {
   main { flex-direction: row; gap: 32px; }
   .pad {
-    grid-template-columns: auto; grid-template-rows: none; grid-template-areas: "digits" "fast" "modes" "links";
+    grid-template-columns: auto; grid-template-rows: none; grid-template-areas: "power" "digits" "fast" "modes" "links";
     width: 232px; gap: 20px; padding: 28px 20px; border-radius: 32px; justify-items: stretch;
   }
   .digits { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -121,7 +128,7 @@ body.kiosk { cursor: none; }
 }
 /* phones: one column, the Fastext bars on top where the thumb is */
 @media (max-width: 600px) {
-  .pad { grid-template-columns: auto; grid-template-rows: none; grid-template-areas: "fast" "digits" "modes" "links"; justify-items: center; padding: 16px; }
+  .pad { grid-template-columns: auto; grid-template-rows: none; grid-template-areas: "power" "fast" "digits" "modes" "links"; justify-items: center; padding: 16px; }
   .digits { grid-template-columns: repeat(3, 72px); }
   .fast { grid-template-columns: repeat(4, 64px); }
   .modes, .links { justify-content: center; }
@@ -129,14 +136,39 @@ body.kiosk { cursor: none; }
 /* short screens (a 7" touchscreen): a slim handset, two rows under the page */
 @media (max-height: 600px) and (min-width: 601px) {
   main { gap: 8px; padding: 4px; }
-  .pad { grid-template-areas: "digits fast" "modes links"; grid-template-rows: none; gap: 4px 16px; padding: 4px 12px; border-radius: 14px; }
+  .pad { grid-template-columns: auto auto auto; grid-template-areas: "digits fast fast" "modes links power"; grid-template-rows: none; gap: 4px 16px; padding: 4px 12px; border-radius: 14px; }
   .digits { grid-template-columns: repeat(12, 38px); gap: 4px; }
   .fast { grid-template-columns: repeat(4, 44px); gap: 8px; }
   .pad button { height: 32px; font-size: 16px; box-shadow: 0 2px 0 var(--key-shadow); }
   .fast button { height: 22px; }
   .modes button, .links a { height: 26px; font-size: 13px; padding: 0 12px; }
+  .pad .power { height: 26px; font-size: 13px; padding: 0 12px; align-self: center; }
 }
 /* the remote popped out into its own floating window: the handset fills it */
 body.popped-remote { display: grid; place-items: center; min-height: 100%; padding: 8px; }
 body.popped-remote .pad { width: 100%; }
+/* power off: the picture collapses to a bright line, then a dot, and fades, as an old CRT did;
+   power on runs it backwards. Transform and opacity only. */
+.frame::before { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: var(--w); opacity: 0; }
+body.off .frame { animation: tv-off 650ms ease-in forwards; }
+body.off .frame::before { animation: glow-off 650ms ease-in forwards; }
+body.powering-on .frame { animation: tv-on 700ms ease-out forwards; }
+body.powering-on .frame::before { animation: glow-on 700ms ease-out forwards; }
+@keyframes tv-off {
+  0% { transform: none; opacity: 1; }
+  45% { transform: scale(1, .006); opacity: 1; }
+  75% { transform: scale(.004, .006); opacity: 1; }
+  100% { transform: scale(0, 0); opacity: 0; }
+}
+@keyframes glow-off { 0% { opacity: 0; } 40% { opacity: .95; } 100% { opacity: 1; } }
+@keyframes tv-on {
+  0% { transform: scale(.004, .006); opacity: 1; }
+  30% { transform: scale(1, .006); opacity: 1; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes glow-on { 0% { opacity: 1; } 35% { opacity: .9; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  body.off .frame, body.off .frame::before, body.powering-on .frame, body.powering-on .frame::before { animation: none; }
+  body.off .frame { opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) { .screen, .pad button, .links a { transition: none; } .pad button:active, .links a:active { transform: none; } }

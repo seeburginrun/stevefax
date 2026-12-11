@@ -82,6 +82,50 @@ def word(text: str) -> list[str]:
     return [blank, *rows, blank]
 
 
+# Steve, who is instantly good at karate, mid flying side-kick. The icon: Y yellow, W white,
+# "." the blue band; the headband has a cell row of its own (one foreground colour a cell).
+STEVE_ICON = [
+    "..........................",
+    "..........................",
+    "..........................",
+    "..........................",
+    ".........YYYY.............",
+    "........YYYYYY............",
+    "WW......WWWWWW............",
+    ".WWWWWWWWWWWWW............",
+    "...WW...WWWWWW............",
+    "........YYYYYY............",
+    ".........YYYY.............",
+    "..........YY..............",
+    "......YYYYYYYYYY..........",
+    ".....YY..YYYY..YY.........",
+    "....YY...YYYY...YY........",
+    "...YY....YYYY....YYY......",
+    ".........YYYY.............",
+    ".........YYYYY............",
+    "..........YYYYYYYYYYYYYYY.",
+    ".........YYY.YYYYYYYYYYYY.",
+    "........YY................",
+    ".......YY.................",
+    "......YY..................",
+    ".....YY...................",
+    "....YYYY..................",
+    "..........................",
+    "..........................",
+]
+# and small, for the index page's logo band: 12 x 9 pixels (6 cells by 3 rows)
+STEVE = [
+    "    ##      ",
+    "#######     ",
+    "    ##      ",
+    "  ######    ",
+    " #  ##  #   ",
+    "    ########",
+    "   ##       ",
+    "  #         ",
+    " ##         ",
+]
+
 # weather pictures, 12 x 9 pixels (6 cells by 3 rows)
 ICONS = {
     "sun": [

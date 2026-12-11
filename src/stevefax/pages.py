@@ -14,7 +14,7 @@ from typing import Any
 
 from stevefax.feeds import Feed, Feeds, Story
 from stevefax.ha import value
-from stevefax.mosaic import ICONS, encode, word
+from stevefax.mosaic import ICONS, STEVE, encode, word
 from stevefax.weather import describe
 
 W = 40
@@ -79,18 +79,20 @@ def split(title: str, head: list[Row], body: list[Row | list[Row]], top: list[Ro
 
 
 def logo() -> list[Row]:
-    """stevefax in block graphics on a blue band, as the services' own index pages had."""
-    art = encode(word("stevefax"))
-    left = (W - len(art[0])) // 2
+    """stevefax in block graphics on a blue band, as the services' own index pages had, with
+    Steve kicking in from the left."""
+    art, steve = encode(word("stevefax")), encode(STEVE)
+    left = (W - len(steve[0]) - 1 - len(art[0])) // 2
     rows = [
         {
             "cells": [
-                {"t": " " * left, "fg": "y", "bg": "b"},
+                {"t": " " * left, "fg": "w", "bg": "b"},
+                {"t": kick + " ", "fg": "w", "bg": "b"},
                 {"t": line, "fg": "y", "bg": "b"},
-                {"t": " " * (W - left - len(line)), "fg": "y", "bg": "b"},
+                {"t": " " * (W - left - len(kick) - 1 - len(line)), "fg": "y", "bg": "b"},
             ]
         }
-        for line in art
+        for kick, line in zip(steve, art, strict=True)
     ]
     return [*rows, text("")]
 

@@ -289,7 +289,34 @@
     if (f) load(f[1]);
   }
 
+  // power: off collapses the picture as an old set did (see stevefax.css) and stops the music
+  // and TV mode; Power or a number key turns it back on, as from standby
+  var powered = true, musicWasOn = false, powerButton = document.getElementById("power");
+  function setPower(on) {
+    if (on === powered) return;
+    powered = on;
+    powerButton.setAttribute("aria-pressed", String(on));
+    document.body.classList.remove("powering-on");
+    document.body.classList.toggle("off", !on);
+    if (!on) {
+      if (tv.on) setTv(false);
+      musicWasOn = !!window.SteveMusic && window.SteveMusic.isOn();
+      if (musicWasOn) { window.SteveMusic.stop(); musicButton.textContent = "Music off"; musicButton.setAttribute("aria-pressed", "false"); }
+      return;
+    }
+    void frame.offsetWidth;  // restart the animation
+    document.body.classList.add("powering-on");
+    setTimeout(function () { document.body.classList.remove("powering-on"); }, 750);
+    if (musicWasOn) setMusic(true);
+    load(state.page, 0, true);
+  }
+
   function key(k) {
+    if (k === "o") { setPower(!powered); return true; }
+    if (!powered) {
+      if (/^[0-9]$/.test(k)) { setPower(true); return true; }
+      return false;
+    }
     if (/^[0-9]$/.test(k)) {
       if (!state.typed && k === "0") return;
       state.typed += k; tick();
