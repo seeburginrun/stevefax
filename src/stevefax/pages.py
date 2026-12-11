@@ -9,14 +9,18 @@ k (black), r, g, y, b, m, c, w.
 """
 
 import textwrap
-from datetime import datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from stevefax.feeds import Feed, Feeds, Story
+from stevefax.mosaic import ICONS, encode, word
+from stevefax.weather import describe
 
 W = 40
 ROWS = 22  # rows 1-22
 INDEX = 100
+WEATHER = 400
+TV = 600
 
 Row = dict[str, Any]
 
@@ -54,10 +58,10 @@ def height(rows: list[Row]) -> int:
     return sum(2 if r.get("dh") else 1 for r in rows)
 
 
-def split(title: str, head: list[Row], body: list[Row | list[Row]]) -> list[list[Row]]:
-    """Subpages: the band and ``head`` on each, ``body`` spread over as many as needed. A list
-    inside ``body`` is a group of rows that stays on one subpage."""
-    per = ROWS - 3 - height(head)  # the band (2) and a blank row (1)
+def split(title: str, head: list[Row], body: list[Row | list[Row]], top: list[Row] | None = None) -> list[list[Row]]:
+    """Subpages: the band (or ``top``) and ``head`` on each, ``body`` spread over as many as
+    needed. A list inside ``body`` is a group of rows that stays on one subpage."""
+    per = ROWS - (height(top) if top else 3) - height(head)  # the band (2) and a blank row (1)
     chunks: list[list[Row]] = [[]]
     for item in body:
         group = item if isinstance(item, list) else [item]
@@ -65,7 +69,30 @@ def split(title: str, head: list[Row], body: list[Row | list[Row]]) -> list[list
             chunks.append([])
         chunks[-1] += group
     n = len(chunks)
-    return [[band(title, f"{i + 1}/{n}" if n > 1 else ""), text(""), *head, *c] for i, c in enumerate(chunks)]
+    return [
+        [*(top or [band(title, f"{i + 1}/{n}" if n > 1 else ""), text("")]), *head, *c] for i, c in enumerate(chunks)
+    ]
+
+
+def logo() -> list[Row]:
+    """stevefax in block graphics on a blue band, as the services' own index pages had."""
+    art = encode(word("stevefax"))
+    left = (W - len(art[0])) // 2
+    rows = [
+        {
+            "cells": [
+                {"t": " " * left, "fg": "y", "bg": "b"},
+                {"t": line, "fg": "y", "bg": "b"},
+                {"t": " " * (W - left - len(line)), "fg": "y", "bg": "b"},
+            ]
+        }
+        for line in art
+    ]
+    return [*rows, text("")]
+
+
+ICON_FG = {"moon": "w", "sun": "y", "sunny-cloud": "y", "cloud": "w", "rain": "c", "snow": "w", "storm": "y",
+           "fog": "w"}  # fmt: skip
 
 
 def when(iso: str) -> str:
@@ -83,8 +110,13 @@ class Pages:
     def __init__(self, feeds: Feeds) -> None:
         self.feeds = feeds
 
+    def tv_channels(self) -> list[str]:
+        """The chosen channels the guide has, in the chosen order."""
+        g = self.feeds.tv.guide.channels
+        return [c for c in self.feeds.tv.channels if c in g]
+
     def numbers(self) -> list[int]:
-        out = [INDEX]
+        out = [INDEX, WEATHER, TV, *(TV + 1 + i for i in range(len(self.tv_channels())))]
         for f in self.feeds.feeds:
             out += [f.page, *(f.page + 1 + i for i in range(len(f.stories)))]
         return sorted(set(out))
@@ -105,6 +137,13 @@ class Pages:
     def page(self, n: int) -> dict[str, Any] | None:
         if n == INDEX:
             return self.index()
+        if n == WEATHER:
+            return self.weather()
+        chans = self.tv_channels()
+        if n == TV:
+            return self.listings()
+        if TV < n <= TV + len(chans):
+            return self.channel(chans[n - TV - 1], n)
         for f in self.feeds.feeds:
             if n == f.page:
                 return self.section(f)
@@ -116,21 +155,140 @@ class Pages:
         fs = self.feeds.feeds
         rows: list[Row] = [text(" TOP STORIES", "y")]
         if fs:
-            rows += [r for i, s in enumerate(fs[0].stories[:5]) for r in entry(s.title, fs[0].page + 1 + i)]
+            rows += [r for i, s in enumerate(fs[0].stories[:4]) for r in entry(s.title, fs[0].page + 1 + i)]
         rows += [text(""), text(" SECTIONS", "y")]
+        extra = [("Weather", WEATHER)] + ([("TV", TV)] if self.feeds.tv.country else [])
+        sections = sorted([(f.name, f.page) for f in fs] + extra, key=lambda s: s[1])
         rows += [
             {
-                "go": f.page,
+                "go": page,
                 "cells": [
-                    {"t": f" {f.name.upper()} ".ljust(36, "."), "fg": "w", "bg": "k"},
-                    {"t": f"{f.page:>3} ", "fg": "c", "bg": "k"},
+                    {"t": f" {name.upper()} ".ljust(36, "."), "fg": "w", "bg": "k"},
+                    {"t": f"{page:>3} ", "fg": "c", "bg": "k"},
                 ],
             }
-            for f in fs
+            for name, page in sections
         ]
-        fast = [(f.name, f.page) for f in fs[:4]]
+        feeds = [(f.name, f.page) for f in fs]
+        fast = [*feeds[:2], ("Weather", WEATHER), *feeds[2:3]]
         fast += [("Index", INDEX)] * (4 - len(fast))
-        return {"page": INDEX, "subpages": split("stevefax", [], rows), "fastext": fast}
+        return {"page": INDEX, "subpages": split("stevefax", [], rows, top=logo()), "fastext": fast}
+
+    def weather(self) -> dict[str, Any]:
+        w = self.feeds.weather
+        fs = self.feeds.feeds
+        fast = [*((f.name, f.page) for f in fs[:3])]
+        fast += [("Index", INDEX)] * (4 - len(fast))
+        if not w.place:
+            body = wrapped("Set your town on the Feeds page (under the screen) to see the weather here.", "w")
+            return {"page": WEATHER, "subpages": split("Weather", [], body), "fastext": fast}
+        f = w.forecast
+        if f is None:
+            body = wrapped(
+                f"The forecast for {w.place['name']} arrives within a few minutes."
+                + (f" The last try failed: {w.error}." if w.error else ""),
+                "w",
+            )
+            return {"page": WEATHER, "subpages": split("Weather", [], body), "fastext": fast}
+        words, pic = describe(f.code)
+        if not f.is_day and pic in ("sun", "sunny-cloud"):
+            words, pic = ("Clear", "moon") if pic == "sun" else ("Partly cloudy", "cloud")
+        icon = encode(ICONS[pic])
+        now = [f"NOW {f.temp:.0f}°C", words, f"Wind {f.wind:.0f} mph {f.wind_from}"]
+        rows: list[Row] = [
+            {
+                "cells": [
+                    {"t": f" {w.place['name']}".ljust(26)[:26], "fg": "c", "bg": "k"},
+                    {"t": f"Updated {when(f.fetched)[:5]} ".rjust(14), "fg": "w", "bg": "k"},
+                ]
+            },
+            text(""),
+        ]
+        for line, (txt, fg) in zip(icon, zip(now, "ywc", strict=True), strict=True):
+            rows.append(
+                {
+                    "cells": [
+                        {"t": " ", "fg": "w", "bg": "k"},
+                        {"t": line, "fg": ICON_FG[pic], "bg": "k"},
+                        {"t": f"  {txt}".ljust(W - 1 - len(line)), "fg": fg, "bg": "k"},
+                    ]
+                }
+            )
+        rows += [text(""), text(" DAY   FORECAST         HIGH  LOW  RAIN", "y")]
+        for i, d in enumerate(f.days[:5]):
+            day = "Today" if i == 0 else date.fromisoformat(d.date).strftime("%a")
+            rows.append(
+                text(
+                    f" {day:<5} {describe(d.code)[0][:16]:<16} {d.high:>3.0f}° {d.low:>3.0f}°  {d.rain:>3}%",
+                    "w" if i % 2 == 0 else "c",
+                )
+            )
+        if f.sunrise:
+            rows += [text(""), text(f" Sunrise {f.sunrise}   Sunset {f.sunset}", "y")]
+        return {"page": WEATHER, "subpages": split("Weather", [], rows), "fastext": fast}
+
+    def _tv_fast(self) -> list[tuple[str, int]]:
+        fs = self.feeds.feeds
+        return [*((f.name, f.page) for f in fs[:2]), ("Weather", WEATHER), ("Index", INDEX)]
+
+    def listings(self) -> dict[str, Any]:
+        tv = self.feeds.tv
+        now = datetime.now(UTC)
+        chans = self.tv_channels()
+        if not tv.country:
+            body: list[Row | list[Row]] = [*wrapped("TV listings are off. Pick a country on the Feeds page.", "w")]
+        elif not chans:
+            body = [
+                *wrapped(
+                    "The TV guide arrives within a few minutes."
+                    + (f" The last try failed: {tv.error}." if tv.error else ""),
+                    "w",
+                )
+            ]
+        else:
+            body = [text(" ON NOW", "y")]
+            for i, c in enumerate(chans):
+                shows = tv.now_next(c, now)
+                on = shows[0].title if shows else "-"
+                body.append(entry(f"{c}: {on}", TV + 1 + i, "w" if i % 2 == 0 else "c"))
+        return {"page": TV, "subpages": split("TV", [], body), "fastext": self._tv_fast()}
+
+    def channel(self, name: str, n: int) -> dict[str, Any]:
+        now = datetime.now(UTC)
+        shows = self.feeds.tv.now_next(name, now)
+        end = now + timedelta(hours=26)
+        body: list[Row | list[Row]] = []
+        for i, s in enumerate(s for s in shows if datetime.fromisoformat(s.start) < end):
+            start = datetime.fromisoformat(s.start).astimezone()
+            lines = textwrap.wrap(s.title, W - 8) or [""]
+            fg = "w" if i % 2 == 0 else "c"
+            group = [
+                {
+                    "cells": [
+                        {"t": f" {start:%H:%M} ", "fg": "y", "bg": "k"},
+                        {"t": f" {lines[0]}".ljust(W - 7), "fg": fg, "bg": "k"},
+                    ]
+                }
+            ]
+            group += [text(f"        {line}", fg) for line in lines[1:2]]
+            body.append(group)
+        if not body:
+            body = [*wrapped("Nothing in the guide for the next day.", "w")]
+        body.append([text(""), text(" Listings from epgshare01", "c")])
+        chans = self.tv_channels()
+        following = n + 1 if n - TV < len(chans) else TV
+        return {
+            "page": n,
+            "subpages": split(name, [], body),
+            "fastext": [("Next", following), ("TV", TV), ("Weather", WEATHER), ("Index", INDEX)],
+        }
+
+    def tour(self) -> list[int]:
+        """The pages TV mode shows, in order: the index, the weather, then each section."""
+        out = [INDEX, WEATHER, TV, *(TV + 1 + i for i in range(len(self.tv_channels())))]
+        for f in self.feeds.feeds:
+            out += [f.page, *(f.page + 1 + i for i in range(len(f.stories)))]
+        return out
 
     def section(self, f: Feed) -> dict[str, Any]:
         nxt, prev = self._around(f)

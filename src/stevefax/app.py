@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
+import httpx
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -63,12 +64,31 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
             for f in feeds.feeds
         )
         err = f"<p class=err role=alert>{html.escape(error)}</p>" if error else ""
+        town = (feeds.weather.place or {}).get("name", "")
+        tv = feeds.tv.settings()
         return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1"><title>stevefax: feeds</title>
 <link rel=stylesheet href=/static/settings.css></head><body><main>
 <h1>stevefax feeds</h1><p><a href=/>Back to the pages</a></p>{err}
 <table><thead><tr><th>Page</th><th>Name</th><th>Address</th><th>Stories</th><th></th></tr></thead>
 <tbody>{rows}</tbody></table>
+<h2>Weather</h2>
+<form method=post action=/settings/weather class=add>
+<label>Town for page 400 <input name=town maxlength=60 value="{html.escape(town)}" placeholder=Leeds></label>
+<button>Save</button></form>
+<p class=hint>Only the town and its rough position are kept, in settings.json on this server.
+Leave it empty to turn the weather off.</p>
+<h2>TV listings</h2>
+<form method=post action=/settings/tv class=add>
+<label>Country (two letters)
+<input name=country maxlength=2 value="{html.escape(tv["country"])}" placeholder=GB></label>
+<label>Channels, one per line, in order (up to 20)
+<textarea name=channels rows=10>{html.escape(chr(10).join(tv["channels"]))}</textarea></label>
+<button>Save</button></form>
+<p class=hint>Names as the guide spells them: for your region's BBC One, use for example
+BBC One West HD or BBC One Lon HD. Leave the country empty to turn TV listings off.</p>
+<details><summary>Every channel in the guide ({len(tv["names"])})</summary>
+<p class=hint>{html.escape(", ".join(tv["names"]))}</p></details>
 <h2>Add a feed</h2>
 <form method=post action=/settings/add class=add>
 <label>Name <input name=name maxlength=20 required placeholder=Business></label>
@@ -102,6 +122,30 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
             return JSONResponse({"error": "cross-site form"}, status_code=403)
         await feeds.refresh()
         return RedirectResponse("/settings", status_code=303)
+
+    @app.post("/settings/weather")
+    async def weather(request: Request, town: str = Form("")):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        async with httpx.AsyncClient(timeout=15, transport=feeds.transport) as client:
+            if err := await feeds.weather.set_town(client, town[:60]):
+                return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
+            await feeds.weather.refresh(client)
+        return RedirectResponse("/settings", status_code=303)
+
+    @app.post("/settings/tv")
+    async def tv_settings(request: Request, country: str = Form(""), channels: str = Form("")):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if err := feeds.tv.configure(country, channels.splitlines()):
+            return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
+        async with httpx.AsyncClient(timeout=120, transport=feeds.transport, follow_redirects=True) as client:
+            await feeds.tv.refresh(client, force=True)
+        return RedirectResponse("/settings", status_code=303)
+
+    @app.get("/api/tour")
+    async def tour() -> list[int]:
+        return pages.tour()
 
     @app.get("/healthz")
     async def healthz() -> dict[str, object]:

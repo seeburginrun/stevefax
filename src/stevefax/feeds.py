@@ -19,6 +19,7 @@ import httpx
 
 log = logging.getLogger(__name__)
 
+RESERVED = {400: 400, 600: 629}  # the weather page, the TV listings (first: last)
 STORIES = 29  # pages after the feed's index page: 101 is the index, 102-130 the stories
 MAX_BYTES = 3 * 1024 * 1024
 REFRESH_S = 300
@@ -77,6 +78,10 @@ def validate(name: str, url: str, page: int, others: list[Feed]) -> str | None:
         return "The address must start with http:// or https://."
     if not 101 <= page <= 899:
         return "Pick a page from 101 to 899 (100 is the index)."
+    for first, last in RESERVED.items():
+        if page <= last and first <= page + STORIES:
+            what = "the weather" if first == 400 else "the TV listings"
+            return f"Pages {first}-{last} are {what}: pick a page below {first - STORIES} or above {last}."
     for f in others:
         if abs(f.page - page) <= STORIES:
             return f"Page {page} is too close to {f.name} on {f.page}: leave {STORIES + 1} pages between feeds."
@@ -91,6 +96,12 @@ class Feeds:
         data.mkdir(parents=True, exist_ok=True)
         self.transport = transport
         self.feeds: list[Feed] = self._load()
+        from stevefax.weather import Weather
+
+        self.weather = Weather(data)
+        from stevefax.tv import Listings
+
+        self.tv = Listings(data)
 
     # ------------------------------------------------------------ files
 
@@ -172,7 +183,8 @@ class Feeds:
             transport=self.transport,
             headers={"User-Agent": "stevefax/0.1 (RSS reader)"},
         ) as client:
-            await asyncio.gather(*(self.fetch(client, f) for f in list(self.feeds)))
+            jobs = [*(self.fetch(client, f) for f in list(self.feeds)), self.weather.refresh(client)]
+            await asyncio.gather(*jobs, self.tv.refresh(client))
         self.save_cache()
 
     async def loop(self) -> None:

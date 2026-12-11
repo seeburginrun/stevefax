@@ -29,6 +29,23 @@ main { min-height: 100%; display: flex; flex-direction: column; align-items: cen
 .pad button { font: inherit; font-size: 20px; height: 44px; border: 2px solid #444; background: #111; color: #fff; cursor: pointer; }
 .pad button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .fast .r { background: var(--r); } .fast .g { background: var(--g); } .fast .y { background: var(--y); } .fast .c { background: var(--c); }
+.modes { display: flex; gap: 6px; }
+.modes button { font-size: 16px; padding: 0 12px; }
+.modes button[aria-pressed="true"] { background: #ff0; color: #000; border-color: #ff0; }
+/* CRT: scanlines, a phosphor glow and a curved-glass edge over the screen */
+body.crt .frame { border-radius: 3.5% / 4.5%; box-shadow: 0 0 60px rgb(120 160 255 / .12); }
+body.crt .screen { filter: brightness(1.12) saturate(1.15); }
+body.crt .row span { text-shadow: 0 0 2px currentColor, 0 0 7px color-mix(in srgb, currentColor 45%, transparent); }
+body.crt .frame::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: repeating-linear-gradient(to bottom, rgb(0 0 0 / 0) 0 2px, rgb(0 0 0 / .32) 2px 3px),
+              radial-gradient(ellipse at center, rgb(0 0 0 / 0) 58%, rgb(0 0 0 / .55) 100%); }
+@media (prefers-reduced-motion: no-preference) {
+  body.crt .frame::after { animation: flicker 0.12s steps(2) infinite; }
+  @keyframes flicker { 50% { opacity: .93; } }
+}
+/* TV mode: only the screen; any key, click or tap leaves it */
+body.tv .pad { display: none; }
+body.tv { cursor: none; }
 .links { display: flex; gap: 16px; margin: 0; }
 .links a { color: var(--c); }
 @media (max-width: 600px) { .pad { flex-direction: column-reverse; } .fast { grid-template-columns: repeat(4, 64px); } .digits { grid-template-columns: repeat(3, 64px); } }

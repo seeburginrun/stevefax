@@ -1,0 +1,89 @@
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+
+from stevefax.feeds import Feeds, validate
+from stevefax.mosaic import FULL, LEFT, RIGHT, cell, encode, word
+from stevefax.pages import Pages
+from stevefax.tv import parse as parse_guide
+from stevefax.tv import xmltv_time
+from stevefax.weather import compass, describe
+
+FORECAST = {
+    "current": {"temperature_2m": 6.6, "weather_code": 61, "wind_speed_10m": 12.4, "wind_direction_10m": 225},
+    "daily": {
+        "time": ["2026-12-11", "2026-12-12", "2026-12-13"],
+        "weather_code": [61, 2, 0],
+        "temperature_2m_max": [8.1, 9.0, 7.2],
+        "temperature_2m_min": [3.2, 4.4, 1.0],
+        "precipitation_probability_max": [80, 20, None],
+        "sunrise": ["2026-12-11T08:01"],
+        "sunset": ["2026-12-11T15:53"],
+    },
+}
+GUIDE = b"""<?xml version="1.0"?><tv>
+<channel id="1"><display-name>BBC One West HD</display-name></channel>
+<channel id="2"><display-name>BBC One West HD</display-name></channel>
+<channel id="3"><display-name>Film4</display-name></channel>
+<programme channel="1" start="20261211190000 +0000" stop="20261211200000 +0000"><title>Old</title></programme>
+<programme channel="2" start="20261211200000 +0000" stop="20261211210000 +0000"><title>Points West</title></programme>
+<programme channel="2" start="20261211210000 +0000" stop="20261211223000 +0000"><title>A Very Long Drama Title That Goes On</title></programme>
+<programme channel="3" start="20261211200000 +0100" stop="20261211220000 +0100"><title>Film</title></programme>
+</tv>"""
+
+
+def test_mosaic_cells() -> None:
+    assert [cell(0), cell(63), cell(21), cell(42)] == [" ", FULL, LEFT, RIGHT]
+    assert cell(1) == "\U0001fb00" and cell(62) == "\U0001fb3b"  # the first and last sextants
+    assert encode(["##", "##", "##"]) == [FULL]
+    assert len({len(r) for r in encode(word("stevefax"))}) == 1 and len(encode(word("stevefax"))) == 3
+
+
+def test_weather_words() -> None:
+    assert describe(61) == ("Light rain", "rain") and describe(999)[0] == "Unknown"
+    assert compass(225) == "SW" and compass(359) == "N"
+
+
+def test_reserved_pages() -> None:
+    assert "weather" in (validate("X", "https://x.test", 380, []) or "")
+    assert "TV listings" in (validate("X", "https://x.test", 610, []) or "")
+    assert validate("X", "https://x.test", 630, []) is None
+
+
+def test_guide_takes_the_fuller_duplicate_and_the_window() -> None:
+    now = datetime(2026, 12, 11, 20, 30, tzinfo=UTC)
+    g = parse_guide(GUIDE, ["BBC One West HD", "Film4", "Missing"], now)
+    assert [s.title for s in g.channels["BBC One West HD"]] == ["Points West", "A Very Long Drama Title That Goes On"]
+    assert g.channels["Film4"][0].start == "2026-12-11T19:00:00+00:00"  # +0100 turned into UTC
+    assert "Missing" not in g.channels and g.names == ["BBC One West HD", "Film4"]
+    assert xmltv_time("20261211200000 -0500") == datetime(2026, 12, 12, 1, 0, tzinfo=UTC)
+
+
+async def test_weather_and_tv_pages(tmp_path: Path) -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        if "geocoding" in req.url.host:
+            return httpx.Response(
+                200, json={"results": [{"name": "Testville", "latitude": 51.4545, "longitude": -2.5879}]}
+            )
+        if "open-meteo" in req.url.host:
+            return httpx.Response(200, json=FORECAST)
+        if "epgshare01" in req.url.host:
+            return httpx.Response(200, content=GUIDE)
+        return httpx.Response(404)
+
+    feeds = Feeds(tmp_path, transport=httpx.MockTransport(handler))
+    feeds.feeds = []
+    async with httpx.AsyncClient(transport=feeds.transport) as c:
+        assert await feeds.weather.set_town(c, "Testville") is None
+        feeds.tv.configure("GB", ["BBC One West HD", "Film4"])
+        await feeds.weather.refresh(c)
+        await feeds.tv.refresh(c, now=datetime.now(UTC), force=True)
+    assert json.loads((tmp_path / "settings.json").read_text())["weather"]["lat"] == 51.45  # rounded
+    pages = Pages(feeds)
+    w = pages.page(400)
+    rows = ["".join(c["t"] for c in r["cells"]) for r in w["subpages"][0]]
+    assert any("NOW 7°C" in r for r in rows) and any("Light rain" in r for r in rows)
+    assert all(sum(len(c["t"]) for c in r["cells"]) == 40 for r in w["subpages"][0])
+    assert 601 in pages.numbers() and 602 in pages.numbers() and 400 in pages.tour()

@@ -13,13 +13,40 @@ text services of the 1980s and 90s: its headlines on one page and a page for eac
 | Left / Right, Page Up / Page Down | The previous or next page |
 | Up / Down | The previous or next subpage (`1/3`), which otherwise turn every 12 seconds |
 | `r` `g` `y` `c`, or F1–F4 | The red, green, yellow and cyan links on the bottom row |
+| `t` | TV mode: every page in turn, full screen. Any key or click leaves it |
+| `m` | Music on or off |
+| `a` | 4:3, the screen as broadcast, or Fill, stretched over the whole window |
+| `x` | CRT: scanlines, glow and a curved-glass edge |
 
 You can also click a headline or a coloured link, or use the remote control under the screen.
 **Full story** opens the original article.
 
+## Pages
+
+| Page | What |
+|---|---|
+| 100 | Index: the logo in block graphics, top stories and every section |
+| 400 | Weather for your town, from [Open-Meteo](https://open-meteo.com/) |
+| 600 | TV: what's on now on each channel; 601 onwards, each channel's next day |
+| others | Your feeds, each on its own block of pages |
+
+## Music
+
+**Music** plays original easy-listening jazz, made live in the browser: electric piano chords,
+walking bass, brushed drums and a vibraphone tune. The progressions change every 8 bars and
+the key every 32, so it doesn't loop. Browsers only play sound after a click or a key press, so
+it starts on the first one if it was on last time.
+
+## For a TV or a spare screen
+
+Open `/?tv=1&crt=1` (add `&aspect=fill` for a widescreen). It goes through every page by
+itself: 10 seconds a page, 8 seconds a subpage. Music needs one key press or click, unless the
+browser is started with `--autoplay-policy=no-user-gesture-required`.
+
 ## Feeds
 
-Open **Feeds** (`/settings`) to add or remove feeds. Each feed uses its page for the headlines
+Open **Feeds** (`/settings`) to add or remove feeds, set the town for the weather, and pick
+the country and channels for the TV listings. Each feed uses its page for the headlines
 and the 29 pages after it for its stories, so leave 30 pages between feeds. Feeds are fetched
 every 5 minutes, and the last stories are kept if a fetch fails.
 
@@ -49,6 +76,13 @@ There's no sign-in, and anyone who can open it can change the feeds. Keep it on 
 3. **Docker > Add Container**, pick the **stevefax** template, **Apply**.
 
 A version tag (`v0.1.0`) builds the image `ghcr.io/seeburginrun/stevefax` through GitHub Actions.
+
+## TV listings
+
+Listings come from [epgshare01](https://epgshare01.online/)'s free XMLTV guides, fetched every 3
+hours. Pick the channels on the Feeds page, using the guide's own names: your region's BBC One
+is for example `BBC One S West HD` or `BBC One Lon HD`, and the page lists every name. The guide
+has one schedule per region, not per county.
 
 ## Credits
 
