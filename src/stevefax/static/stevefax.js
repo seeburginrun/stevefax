@@ -379,8 +379,11 @@
     probe.remove();
     var kiosk = document.body.classList.contains("kiosk");
     var padEl = document.querySelector("main .pad");  // gone while popped out
-    var padH = kiosk ? 0 : padEl ? padEl.getBoundingClientRect().height + 28 : 16;
-    var edge = kiosk ? 0 : 16;
+    // the remote stands beside the screen on wide windows, under it otherwise
+    var beside = !!padEl && getComputedStyle(padEl.parentNode).flexDirection === "row";
+    var padBox = padEl ? padEl.getBoundingClientRect() : null;
+    var padH = kiosk ? 0 : !padEl || beside ? 16 : padBox.height + 28;
+    var edge = kiosk ? 0 : 16 + (beside ? padBox.width + 32 : 0);
     var fw, fh;
     if (view.fill) {
       fw = Math.max(window.innerWidth - edge, 280);

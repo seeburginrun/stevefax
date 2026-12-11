@@ -98,14 +98,29 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
         )
         host = html.escape(request.headers.get("host", "stevefax:8752"))
         return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width, initial-scale=1"><title>stevefax: feeds</title>
-<link rel=stylesheet href=/static/settings.css></head><body><main>
-<h1>stevefax feeds</h1><p><a href=/>Back to the pages</a></p>{err}
+<meta name=viewport content="width=device-width, initial-scale=1"><title>stevefax settings</title>
+<meta name=description content="Settings for stevefax: feeds, screens, weather, TV listings, Home Assistant and Plex.">
+<link rel=stylesheet href=/static/settings.css></head><body><div class=wrap>
+<header><h1>stevefax settings</h1><p><a href=/>Back to the pages</a></p>{err}</header>
+<nav class=toc aria-label="Settings sections"><ul>
+<li><a href=#feeds>Feeds</a></li><li><a href=#screens>Screens</a></li><li><a href=#weather>Weather</a></li>
+<li><a href=#tv>TV listings</a></li><li><a href=#home-assistant>Home Assistant</a></li>
+<li><a href=#plex>Plex</a></li><li><a href=#newsflash>Newsflash</a></li></ul></nav>
+<main>
+<section id=feeds><h2>Feeds</h2>
 <table><thead><tr><th>Page</th><th>Name</th><th>Address</th><th>Stories</th><th></th></tr></thead>
 <tbody>{rows}</tbody></table>
-<h2>Screens</h2>
-<table><thead><tr><th>Screen</th><th>Last seen</th><th colspan=2>Shows</th></tr></thead>
-<tbody>{screen_rows or "<tr><td colspan=4>None yet.</td></tr>"}</tbody></table>
+<h3>Add a feed</h3>
+<form method=post action=/settings/add class=add>
+<label>Name <input name=name maxlength=20 required placeholder=Business></label>
+<label>RSS address <input name=url type=url required placeholder=https://feeds.bbci.co.uk/news/business/rss.xml></label>
+<label>Page <input name=page type=number min=101 max=899 required placeholder=201></label>
+<button>Add</button></form>
+<p class=hint>Each feed uses its page for the headlines and the 29 pages after it for its stories,
+so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
+<form method=post action=/settings/refresh><button>Fetch all feeds now</button></form>
+</section>
+<section id=screens><h2>Screens</h2>
 <p class=hint>Name a screen in its address, such as <code>/?screen=flipboard</code>; browsers without
 a name share "default". With both off, a screen fills its display (kiosk mode); changes reach it
 within 5 seconds. CRT, shape, TV mode, music and style can be fixed for a screen too, or left to
@@ -113,13 +128,17 @@ the screen's own buttons. Music on a screen nobody touches needs its browser sta
 <code>--autoplay-policy=no-user-gesture-required</code>.
 <code>&amp;kiosk=1</code> starts a new screen with both off. This page stays at
 <code>/settings</code> whatever a screen shows.</p>
-<h2>Weather</h2>
+<table class=screens><thead><tr><th>Screen</th><th>Last seen</th><th colspan=2>Shows</th></tr></thead>
+<tbody>{screen_rows or "<tr><td colspan=4>None yet.</td></tr>"}</tbody></table>
+</section>
+<section id=weather><h2>Weather</h2><p class=where>Page 400</p>
 <form method=post action=/settings/weather class=add>
 <label>Town for page 400 <input name=town maxlength=60 value="{html.escape(town)}" placeholder=Leeds></label>
 <button>Save</button></form>
 <p class=hint>Only the town and its rough position are kept, in settings.json on this server.
 Leave it empty to turn the weather off.</p>
-<h2>TV listings</h2>
+</section>
+<section id=tv><h2>TV listings</h2><p class=where>Pages 600 to 629</p>
 <form method=post action=/settings/tv class=add>
 <label>Country (two letters)
 <input name=country maxlength=2 value="{html.escape(tv["country"])}" placeholder=GB></label>
@@ -130,7 +149,8 @@ Leave it empty to turn the weather off.</p>
 BBC One West HD or BBC One Lon HD. Leave the country empty to turn TV listings off.</p>
 <details><summary>Every channel in the guide ({len(tv["names"])})</summary>
 <p class=hint>{html.escape(", ".join(tv["names"]))}</p></details>
-<h2>Home Assistant (page 800)</h2>
+</section>
+<section id=home-assistant><h2>Home Assistant</h2><p class=where>Page 800</p>
 <form method=post action=/settings/ha class=add>
 <label>Address <input name=url type=url value="{html.escape(ha["url"])}" placeholder=http://192.168.1.10:8123></label>
 <label>Long-lived access token <input name=token type=password autocomplete=off
@@ -142,12 +162,13 @@ placeholder="{"Saved: leave empty to keep it" if ha["token_set"] else "From your
 <p class=hint>The token stays in settings.json on this server; pages only show the states. Make
 it on a Home Assistant user that isn't an administrator. Leave the address empty to turn it off.
 {f"<br><span class=err>{html.escape(feeds.home.error)}</span>" if feeds.home.error else ""}</p>
-<h2>Plex (page 850)</h2>
+</section>
+<section id=plex><h2>Plex</h2><p class=where>Page 850</p>
 <form method=post action=/settings/plex class=add>
 <label>Address <input name=url type=url value="{html.escape(feeds.plex.url)}" placeholder=https://192-168-1-20.&lt;id&gt;.plex.direct:32400></label>
 <label>Token <input name=token type=password autocomplete=off
 placeholder="{"Saved: leave empty to keep it" if feeds.plex.token else "Your Plex token (X-Plex-Token)"}"></label>
-<label><input type=checkbox name=announce value=1{" checked" if feeds.plex.announce else ""}>
+<label class=check><input type=checkbox name=announce value=1{" checked" if feeds.plex.announce else ""}>
 A newsflash on every screen when something starts playing</label>
 <button>Save</button></form>
 <p class=hint>If Plex requires secure connections, use its plex.direct address (the one Plex Web
@@ -155,22 +176,15 @@ uses on your network): a bare IP address fails Plex's certificate. Page 850 show
 playing, with each poster in block graphics. The token stays in
 settings.json on this server. Leave the address empty to turn it off.
 {f"<br><span class=err>{html.escape(feeds.plex.error)}</span>" if feeds.plex.error else ""}</p>
-<h2>Newsflash</h2>
+</section>
+<section id=newsflash><h2>Newsflash</h2>
 <p class=hint>Home Assistant (or anything else) can put a flashing message on every screen:
 <code>POST http://{host}/api/flash</code> with the header
 <code>Authorization: Bearer {html.escape(feeds.home.flash_token)}</code> and a body such as
 <code>{{"title": "Doorbell", "text": "Someone is at the front door", "seconds": 30}}</code>.
 An empty text clears it.</p>
-<h2>Add a feed</h2>
-<form method=post action=/settings/add class=add>
-<label>Name <input name=name maxlength=20 required placeholder=Business></label>
-<label>RSS address <input name=url type=url required placeholder=https://feeds.bbci.co.uk/news/business/rss.xml></label>
-<label>Page <input name=page type=number min=101 max=899 required placeholder=201></label>
-<button>Add</button></form>
-<p class=hint>Each feed uses its page for the headlines and the 29 pages after it for its stories,
-so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
-<form method=post action=/settings/refresh><button>Fetch all feeds now</button></form>
-</main></body></html>"""
+</section>
+</main></div></body></html>"""
 
     @app.post("/settings/add")
     async def add(request: Request, name: str = Form(), url: str = Form(), page: int = Form()):
@@ -179,21 +193,21 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
         if err := feeds.add(name, url, page):
             return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
         await feeds.refresh()
-        return RedirectResponse("/settings", status_code=303)
+        return RedirectResponse("/settings#feeds", status_code=303)
 
     @app.post("/settings/remove")
     async def remove(request: Request, page: int = Form()):
         if not same_origin(request):
             return JSONResponse({"error": "cross-site form"}, status_code=403)
         feeds.remove(page)
-        return RedirectResponse("/settings", status_code=303)
+        return RedirectResponse("/settings#feeds", status_code=303)
 
     @app.post("/settings/refresh")
     async def refresh(request: Request):
         if not same_origin(request):
             return JSONResponse({"error": "cross-site form"}, status_code=403)
         await feeds.refresh()
-        return RedirectResponse("/settings", status_code=303)
+        return RedirectResponse("/settings#feeds", status_code=303)
 
     @app.post("/settings/weather")
     async def weather(request: Request, town: str = Form("")):
@@ -203,7 +217,7 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
             if err := await feeds.weather.set_town(client, town[:60]):
                 return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
             await feeds.weather.refresh(client)
-        return RedirectResponse("/settings", status_code=303)
+        return RedirectResponse("/settings#weather", status_code=303)
 
     @app.post("/settings/tv")
     async def tv_settings(request: Request, country: str = Form(""), channels: str = Form("")):
@@ -213,7 +227,7 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
             return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
         async with httpx.AsyncClient(timeout=120, transport=feeds.transport, follow_redirects=True) as client:
             await feeds.tv.refresh(client, force=True)
-        return RedirectResponse("/settings", status_code=303)
+        return RedirectResponse("/settings#tv", status_code=303)
 
     @app.post("/settings/ha")
     async def ha_settings(request: Request, url: str = Form(""), token: str = Form(""), entities: str = Form("")):
@@ -223,7 +237,7 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
             return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
         async with httpx.AsyncClient(timeout=10, transport=feeds.transport) as client:
             await feeds.home.refresh(client)
-        return RedirectResponse("/settings", status_code=303)
+        return RedirectResponse("/settings#home-assistant", status_code=303)
 
     @app.post("/settings/screen")
     async def screen_settings(
@@ -236,7 +250,7 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
             feeds.screens.forget(name)
         else:
             feeds.screens.set(name, remote == "1", controls == "1", {k: str(form.get(k, "")) for k in OPTIONS})
-        return RedirectResponse("/settings", status_code=303)
+        return RedirectResponse("/settings#screens", status_code=303)
 
     @app.get("/api/screen")
     async def screen_check(name: str = "default", kiosk: int = 0) -> JSONResponse:
@@ -250,7 +264,7 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
             return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
         async with httpx.AsyncClient(timeout=10, transport=feeds.transport) as client:
             await feeds.plex.refresh(client)
-        return RedirectResponse("/settings", status_code=303)
+        return RedirectResponse("/settings#plex", status_code=303)
 
     @app.post("/api/flash")
     async def post_flash(request: Request) -> JSONResponse:

@@ -198,7 +198,7 @@ class Pages:
         fast = [*((f.name, f.page) for f in fs[:3])]
         fast += [("Index", INDEX)] * (4 - len(fast))
         if not w.place:
-            body = wrapped("Set your town on the Feeds page (under the screen) to see the weather here.", "w")
+            body = wrapped("Set your town on the settings page (/settings) to see the weather here.", "w")
             return {"page": WEATHER, "subpages": split("Weather", [], body), "fastext": fast}
         f = w.forecast
         if f is None:
@@ -254,7 +254,8 @@ class Pages:
         now = datetime.now(UTC)
         chans = self.tv_channels()
         if not tv.country:
-            body: list[Row | list[Row]] = [*wrapped("TV listings are off. Pick a country on the Feeds page.", "w")]
+            off = "TV listings are off. Pick a country on the settings page (/settings)."
+            body: list[Row | list[Row]] = [*wrapped(off, "w")]
         elif not chans:
             body = [
                 *wrapped(

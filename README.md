@@ -121,7 +121,7 @@ headline to move around. Add `&tv=1` to have it go through the pages by itself.
 
 The **Screens** section on `/settings` lists every named screen (browsers without a name share
 "default") with two switches: the remote control (number pad and colour buttons) and the other
-buttons (TV mode, Music, Style, 4:3, CRT, Feeds). A screen picks up a change within 5 seconds,
+buttons (TV mode, Music, Style, 4:3, CRT, Pop out, Story, Settings). A screen picks up a change within 5 seconds,
 so you can turn the Flipboard's remote on from your phone and off again. On short screens the
 remote sits on one row under the page.
 
@@ -133,7 +133,7 @@ Music on a screen nobody touches needs its browser started with
 
 ## Feeds
 
-Open **Feeds** (`/settings`) to add or remove feeds, set the town for the weather, and pick
+Open **Settings** (`/settings`, or the Settings key on the remote) to add or remove feeds, set the town for the weather, and pick
 the country and channels for the TV listings. Each feed uses its page for the headlines
 and the 29 pages after it for its stories, so leave 30 pages between feeds. Feeds are fetched
 every 5 minutes, and the last stories are kept if a fetch fails.
@@ -168,7 +168,7 @@ A version tag (`v0.1.0`) builds the image `ghcr.io/seeburginrun/stevefax` throug
 ## TV listings
 
 Listings come from [epgshare01](https://epgshare01.online/)'s free XMLTV guides, fetched every 3
-hours. Pick the channels on the Feeds page, using the guide's own names: your region's BBC One
+hours. Pick the channels on the settings page, using the guide's own names: your region's BBC One
 is for example `BBC One S West HD` or `BBC One Lon HD`, and the page lists every name. The guide
 has one schedule per region, not per county.
 

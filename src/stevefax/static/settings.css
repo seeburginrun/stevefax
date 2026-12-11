@@ -1,21 +1,89 @@
+/* Hallmark · app: settings · genre: editorial · theme: brand (teletext eight, Bedstead; the remote's charcoal keys) · redesign: full · surface: absolute · states: 8 · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V3 · weakest: V, a settings page is a known shape; the sections follow the pages they set (400, 600, 800, 850) and the contents list stays in reach */
+/* Hallmark · waive 7b · black and white are tokens --k and --w of the teletext eight · settings for teletext pages are drawn in the teletext black and white */
 @font-face { font-family: "Bedstead"; src: url("/static/bedstead.otf") format("opentype"); font-display: swap; }
-:root { color-scheme: dark; }
-body { margin: 0; background: #000; color: #fff; font: 16px/1.5 "Bedstead", ui-monospace, monospace; }
-main { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
-h1 { background: #00f; color: #ff0; width: fit-content; padding: 0 .4em; font-size: 28px; }
-h2 { color: #ff0; font-size: 20px; margin-top: 32px; }
-a { color: #0ff; }
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #333; vertical-align: top; }
-th { color: #0ff; }
-td.url { word-break: break-all; color: #ccc; }
-.err { color: #f66; }
-.hint { color: #ccc; max-width: 60ch; }
-form.add { display: grid; gap: 12px; max-width: 560px; }
+
+:root {
+  color-scheme: dark;
+  --k: #000; --w: #fff; --y: #ff0; --b: #00f; --c: #0ff; --r: #f55;
+  --font-screen: "Bedstead", ui-monospace, monospace;
+  --font-ui: "Bahnschrift", "DIN Alternate", "DIN 2014", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-code: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --ink-2: #c9c9d1; --rule: #2c2c31; --field: #17171a; --key: #2d2d33; --key-hover: #3b3b42; --key-shadow: #050507;
+  --focus: var(--y);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow-x: clip; }
+body { background: var(--k); color: var(--w); font: 400 17px/1.55 var(--font-ui); }
+
+/* a contents list beside the sections on wide screens, across the top on phones */
+.wrap { max-width: 1120px; margin: 0 auto; padding: 24px 20px 96px; display: grid; grid-template-columns: 192px minmax(0, 1fr); gap: 0 48px; }
+header { grid-column: 1 / -1; }
+.toc { position: sticky; top: 24px; align-self: start; padding-top: 32px; }
+.toc ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.toc a { display: block; padding: 4px 12px; border-left: 2px solid var(--rule); color: var(--ink-2); text-decoration: none; }
+.toc a:hover { color: var(--w); border-left-color: var(--c); }
+main { min-width: 0; }
+@media (max-width: 800px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); }
+  .toc { position: static; padding-top: 8px; }
+  .toc ul { display: flex; flex-wrap: wrap; gap: 8px; }
+  .toc a { border: 1px solid var(--rule); border-radius: 16px; padding: 4px 12px; }
+}
+
+/* headings in the teletext face, like the pages they set */
+h1 { text-wrap: balance; font: 400 32px/1.2 var(--font-screen); background: var(--b); color: var(--y); width: fit-content; padding: 4px 12px; margin: 0 0 8px; overflow-wrap: break-word; min-width: 0; }
+h2 { text-wrap: balance; font: 400 24px/1.2 var(--font-screen); color: var(--y); margin: 0; }
+h3 { font: 600 18px/1.3 var(--font-ui); color: var(--w); margin: 32px 0 12px; }
+section { padding: 32px 0; border-top: 1px solid var(--rule); scroll-margin-top: 16px; }
+section:first-child { border-top: 0; }
+.where { color: var(--c); margin: 4px 0 16px; }
+.hint { color: var(--ink-2); max-width: 64ch; }
+.err { color: var(--r); }
+code { font: 15px/1.4 var(--font-code); color: var(--w); overflow-wrap: anywhere; }
+a { color: var(--c); text-underline-offset: 3px; }
+a:hover { color: var(--w); }
+
+table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { color: var(--c); font-weight: 500; }
+td.url { word-break: break-all; color: var(--ink-2); }
+
+/* phones: each table row becomes a stacked entry */
+@media (max-width: 600px) {
+  thead { display: none; }
+  table, tbody, tr, td { display: block; }
+  tr { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  td { border: 0; padding: 2px 0; }
+  table:not(.screens) tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+  table:not(.screens) td:nth-child(1) { grid-area: 1 / 1; color: var(--c); }
+  table:not(.screens) td:nth-child(2) { grid-area: 1 / 2; }
+  table:not(.screens) td:nth-child(3) { grid-area: 2 / 1 / 3 / 4; }
+  table:not(.screens) td:nth-child(4) { grid-area: 3 / 1 / 4 / 4; color: var(--ink-2); }
+  table:not(.screens) td:nth-child(5) { grid-area: 1 / 3; }
+}
+
+/* forms */
+form.add { display: grid; gap: 16px; max-width: 560px; margin-top: 16px; }
 label { display: grid; gap: 4px; }
-input, textarea, button { font: inherit; padding: 6px 8px; background: #111; color: #fff; border: 2px solid #555; }
-input:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid #ff0; outline-offset: 2px; }
-button { cursor: pointer; width: fit-content; }
-summary { cursor: pointer; color: #0ff; margin-top: 12px; }
-form.inline { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-form.inline label { display: inline-flex; gap: 6px; align-items: center; }
+label.check, form.inline label { display: inline-flex; gap: 8px; align-items: center; }
+form.inline { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+input, textarea, select { font: inherit; padding: 8px 12px; background: var(--field); color: var(--w); border: 1px solid var(--rule); border-radius: 8px; }
+input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--y); }
+input:hover, textarea:hover, select:hover { border-color: var(--key-hover); }
+input:invalid:not(:placeholder-shown) { border-color: var(--r); }
+input:disabled, textarea:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
+button {
+  font: 600 16px/1 var(--font-ui); height: 40px; padding: 0 20px; width: fit-content; cursor: pointer;
+  border: 0; border-radius: 10px; background: var(--key); color: var(--w); box-shadow: 0 3px 0 var(--key-shadow);
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out, background-color 120ms ease-out;
+}
+button:hover { background: var(--key-hover); }
+button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--key-shadow); }
+button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; transform: none; }
+form[action="/settings/refresh"] { margin-top: 24px; }
+summary { cursor: pointer; color: var(--c); margin-top: 16px; }
+a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } }
