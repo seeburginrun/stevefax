@@ -101,6 +101,13 @@ rest_command:
 from an automation with `title` and `text`. An empty `text` clears the flash. A tap or key
 press closes it on that screen.
 
+## Pop-out remote
+
+In Edge and Chrome, **Pop out** (or the P key) moves the remote into a small window that floats
+above everything else, so the screen can fill the main window. Close that window (or press
+**Pop in**) to put the remote back. Other browsers don't have floating windows, so the button
+isn't shown there.
+
 ## For a TV or a spare screen
 
 Open `/?tv=1&crt=1` (add `&aspect=fill` for a widescreen). It goes through every page by

@@ -311,6 +311,7 @@
     if (k === "a") { setAspect(!view.fill); return true; }
     if (k === "x") { setCrt(!view.crt); return true; }
     if (k === "m") { setMusic(!window.SteveMusic.isOn()); return true; }
+    if (k === "p" && window.documentPictureInPicture) { setPopout(!popWin); return true; }
     if (k === "s" && window.SteveMusic) {
       var all = window.SteveMusic.styles();
       setStyle(all[(all.indexOf(window.SteveMusic.style()) + 1) % all.length]); return true;
@@ -318,13 +319,42 @@
     return false;
   }
 
-  document.addEventListener("keydown", function (e) {
+  function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (closeFlash()) { e.preventDefault(); return; }
     if (tv.on && e.key !== "m") { setTv(false); e.preventDefault(); return; }
     if (e.key === "Enter" && e.target.dataset && e.target.dataset.go) { load(+e.target.dataset.go); e.preventDefault(); return; }
     if (key(e.key)) e.preventDefault();
-  });
+  }
+  document.addEventListener("keydown", onKey);
+
+  // pop the remote out into a small window that floats above everything (Document
+  // Picture-in-Picture: Edge and Chrome). The remote itself moves there, so its buttons keep
+  // working; closing the window brings it back under the screen.
+  var popButton = document.getElementById("popout"), popWin = null;
+  popButton.hidden = !window.documentPictureInPicture;
+  function setPopout(want) {
+    if (!want) { if (popWin) popWin.close(); return; }
+    if (popWin || !window.documentPictureInPicture) return;
+    var pad = document.querySelector(".pad"), home = pad.parentNode;
+    window.documentPictureInPicture.requestWindow({ width: 360, height: 560 }).then(function (w) {
+      popWin = w;
+      document.querySelectorAll('link[rel="stylesheet"]').forEach(function (l) {
+        var c = w.document.createElement("link"); c.rel = "stylesheet"; c.href = l.href; w.document.head.append(c);
+      });
+      w.document.title = "stevefax remote";
+      w.document.body.className = "popped-remote";
+      w.document.body.append(pad);
+      w.document.addEventListener("keydown", onKey);
+      popButton.setAttribute("aria-pressed", "true"); popButton.textContent = "Pop in";
+      fit();
+      w.addEventListener("pagehide", function () {
+        home.append(pad); popWin = null;
+        popButton.setAttribute("aria-pressed", "false"); popButton.textContent = "Pop out";
+        fit();
+      });
+    }).catch(function () {});
+  }
   document.addEventListener("click", function (e) {
     if (closeFlash()) { e.stopPropagation(); e.preventDefault(); return; }
     if (tv.on) { setTv(false); e.stopPropagation(); }
@@ -348,7 +378,8 @@
     cellW = probe.getBoundingClientRect().width / W || 12;
     probe.remove();
     var kiosk = document.body.classList.contains("kiosk");
-    var padH = kiosk ? 0 : document.querySelector(".pad").getBoundingClientRect().height + 28;
+    var padEl = document.querySelector("main .pad");  // gone while popped out
+    var padH = kiosk ? 0 : padEl ? padEl.getBoundingClientRect().height + 28 : 16;
     var edge = kiosk ? 0 : 16;
     var fw, fh;
     if (view.fill) {

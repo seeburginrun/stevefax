@@ -116,4 +116,7 @@ body.kiosk { cursor: none; }
   .modes button { height: 26px; font-size: 13px; padding: 0 12px; }
   .links { font-size: 13px; }
 }
+/* the remote popped out into its own floating window: the handset fills it */
+body.popped-remote { display: grid; place-items: center; min-height: 100%; padding: 8px; }
+body.popped-remote .pad { width: 100%; }
 @media (prefers-reduced-motion: reduce) { .screen, .pad button { transition: none; } .pad button:active { transform: none; } }
