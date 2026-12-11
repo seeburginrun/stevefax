@@ -69,7 +69,9 @@ to the browser.
 
 ## Plex
 
-On `/settings`, give the Plex address (such as `http://192.168.1.20:32400`) and a Plex token. Page
+On `/settings`, give the Plex address and a Plex token. If Plex requires secure connections,
+use its `plex.direct` address (such as `https://192-168-1-20.<id>.plex.direct:32400`): a bare IP
+address fails Plex's certificate. Page
 850 then shows everything playing, one subpage each: the poster in teletext block graphics, the
 title, who's watching on what, and a progress bar. It's read every 15 seconds.
 

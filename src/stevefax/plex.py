@@ -100,7 +100,7 @@ class Plex:
         url = url.strip().rstrip("/")
         u = urlsplit(url)
         if url and (u.scheme not in ("http", "https") or not u.netloc):
-            return "The Plex address starts with http:// or https://, such as http://192.168.1.20:32400."
+            return "The Plex address starts with http:// or https://, such as https://192-168-1-20.<id>.plex.direct:32400."
         self.url, self.announce = url, announce
         self.token = token.strip() or self.token
         if not url:
@@ -126,6 +126,9 @@ class Plex:
             return
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
             self.error = type(e).__name__
+            if "CERTIFICATE" in str(e) or isinstance(e, httpx.RemoteProtocolError):
+                # Plex set to require secure connections: its certificate only covers *.plex.direct
+                self.error += ". Use Plex's plex.direct address, such as https://192-168-1-20.<id>.plex.direct:32400"
             log.warning("plex: %s", self.error)
             return
         for p in playing:

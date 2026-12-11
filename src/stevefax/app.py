@@ -108,13 +108,15 @@ it on a Home Assistant user that isn't an administrator. Leave the address empty
 {f"<br><span class=err>{html.escape(feeds.home.error)}</span>" if feeds.home.error else ""}</p>
 <h2>Plex (page 850)</h2>
 <form method=post action=/settings/plex class=add>
-<label>Address <input name=url type=url value="{html.escape(feeds.plex.url)}" placeholder=http://192.168.1.20:32400></label>
+<label>Address <input name=url type=url value="{html.escape(feeds.plex.url)}" placeholder=https://192-168-1-20.&lt;id&gt;.plex.direct:32400></label>
 <label>Token <input name=token type=password autocomplete=off
 placeholder="{"Saved: leave empty to keep it" if feeds.plex.token else "Your Plex token (X-Plex-Token)"}"></label>
 <label><input type=checkbox name=announce value=1{" checked" if feeds.plex.announce else ""}>
 A newsflash on every screen when something starts playing</label>
 <button>Save</button></form>
-<p class=hint>Page 850 shows what's playing, with each poster in block graphics. The token stays in
+<p class=hint>If Plex requires secure connections, use its plex.direct address (the one Plex Web
+uses on your network): a bare IP address fails Plex's certificate. Page 850 shows what's
+playing, with each poster in block graphics. The token stays in
 settings.json on this server. Leave the address empty to turn it off.
 {f"<br><span class=err>{html.escape(feeds.plex.error)}</span>" if feeds.plex.error else ""}</p>
 <h2>Newsflash</h2>
