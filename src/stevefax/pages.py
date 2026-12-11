@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from stevefax.feeds import Feed, Feeds, Story
+from stevefax.ha import value
 from stevefax.mosaic import ICONS, encode, word
 from stevefax.weather import describe
 
@@ -22,6 +23,7 @@ INDEX = 100
 WEATHER = 400
 TV = 600
 QUIZ = 700
+HOME = 800
 
 Row = dict[str, Any]
 
@@ -117,7 +119,7 @@ class Pages:
         return [c for c in self.feeds.tv.channels if c in g]
 
     def numbers(self) -> list[int]:
-        out = [INDEX, WEATHER, TV, QUIZ, *(TV + 1 + i for i in range(len(self.tv_channels())))]
+        out = [INDEX, WEATHER, TV, QUIZ, HOME, *(TV + 1 + i for i in range(len(self.tv_channels())))]
         for f in self.feeds.feeds:
             out += [f.page, *(f.page + 1 + i for i in range(len(f.stories)))]
         return sorted(set(out))
@@ -142,6 +144,8 @@ class Pages:
             return self.weather()
         if n == QUIZ:
             return self.quiz()
+        if n == HOME:
+            return self.home()
         chans = self.tv_channels()
         if n == TV:
             return self.listings()
@@ -161,6 +165,7 @@ class Pages:
             rows += [r for i, s in enumerate(fs[0].stories[:4]) for r in entry(s.title, fs[0].page + 1 + i)]
         rows += [text(""), text(" SECTIONS", "y")]
         extra = [("Weather", WEATHER), ("Quiz", QUIZ)] + ([("TV", TV)] if self.feeds.tv.country else [])
+        extra += [("Home", HOME)] if self.feeds.home.on else []
         sections = sorted([(f.name, f.page) for f in fs] + extra, key=lambda s: s[1])
         rows += [
             {
@@ -306,9 +311,36 @@ class Pages:
             "fastext": [("Start", QUIZ), ("TV", TV), ("Weather", WEATHER), ("Index", INDEX)],
         }
 
+    def home(self) -> dict[str, Any]:
+        """Home Assistant: each chosen entity's name and state, two columns."""
+        h = self.feeds.home
+        fast = [("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ), ("Index", INDEX)]
+        if not h.on:
+            body: list[Row | list[Row]] = [
+                *wrapped("Connect Home Assistant on the settings page (/settings) to see your home here.", "w")
+            ]
+            return {"page": HOME, "subpages": split("Home", [], body), "fastext": fast}
+        head = [text(f" Updated {when(h.fetched)[:5]}" if h.fetched else " Waiting for Home Assistant...", "c")]
+        body = []
+        for i, st in enumerate(h.states):
+            shown, colour = value(st)
+            shown, fg = shown[:16], "w" if i % 2 == 0 else "c"
+            body.append(
+                {
+                    "cells": [
+                        {"t": f" {st.name}"[: W - len(shown) - 2].ljust(W - len(shown) - 1), "fg": fg, "bg": "k"},
+                        {"t": f"{shown} ", "fg": colour, "bg": "k"},
+                    ]
+                }
+            )
+        if h.error:
+            body += [text(""), *wrapped(f"Last try failed: {h.error}", "r")]
+        return {"page": HOME, "subpages": split("Home", head, body), "fastext": fast}
+
     def tour(self) -> list[int]:
         """The pages TV mode shows, in order: the index, the weather, then each section."""
-        out = [INDEX, WEATHER, TV, *(TV + 1 + i for i in range(len(self.tv_channels())))]
+        out = [INDEX, WEATHER, *([HOME] if self.feeds.home.on else []), TV]
+        out += [TV + 1 + i for i in range(len(self.tv_channels()))]
         for f in self.feeds.feeds:
             out += [f.page, *(f.page + 1 + i for i in range(len(f.stories)))]
         return out

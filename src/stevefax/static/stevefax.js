@@ -1,7 +1,7 @@
 // stevefax: draws a teletext page from /api/page/<n> on a 40 x 24 character screen.
 "use strict";
 (function () {
-  var W = 40, ROWS = 24, LINE = 20, ROTATE_MS = 12000, RELOAD_MS = 60000, TV_PAGE_MS = 10000, TV_SUB_MS = 8000;
+  var W = 40, ROWS = 24, LINE = 20, ROTATE_MS = 12000, RELOAD_MS = 30000, FLASH_MS = 5000, TV_PAGE_MS = 10000, TV_SUB_MS = 8000;
   var screen = document.getElementById("screen"), frame = document.getElementById("frame");
   var storyLink = document.getElementById("story");
   var state = { page: 100, shown: 100, typed: "", data: null, sub: 0, rolling: false };
@@ -31,6 +31,26 @@
   function band(title) {
     var q = state.quiz, right = q && q.qs ? " " + Math.min(q.i + 1, q.qs.length) + "/" + q.qs.length + " " : " ";
     return { dh: true, cells: [{ t: pad(" " + title.toUpperCase(), W - right.length), fg: "y", bg: "b" }, { t: right, fg: "w", bg: "b" }] };
+  }
+
+  // ---------------------------------------------------------------- newsflash (POST /api/flash)
+  var flashGone = "";  // the id of the flash closed on this screen
+  function flashRows() {
+    var f = state.flash, rows = [{ dh: true, blink: true, cells: [{ t: pad(" " + f.title.toUpperCase(), W), fg: "y", bg: "r" }] }, trow("")];
+    wrap(f.text, W - 2).slice(0, 7).forEach(function (l) {
+      rows.push({ dh: true, cells: [{ t: pad(" " + l, W), fg: "w", bg: "k" }] });
+    });
+    return rows.concat([trow(""), trow(" Tap or press any key to close", "c")]);
+  }
+  function checkFlash() {
+    fetch("/api/flash").then(function (r) { return r.json(); }).then(function (f) {
+      var want = f.id && f.id !== flashGone ? f : null;
+      if ((want && want.id) !== (state.flash && state.flash.id)) { state.flash = want; draw(); }
+    }).catch(function () {});
+  }
+  function closeFlash() {
+    if (!state.flash) return false;
+    flashGone = state.flash.id; state.flash = null; draw(); return true;
   }
 
   function quizRows() {
@@ -131,7 +151,7 @@
 
   function contentRow(r) {
     var row = document.createElement("div");
-    row.className = "row" + (r.dh ? " dh" : "");
+    row.className = "row" + (r.dh ? " dh" : "") + (r.blink ? " blink" : "");
     var go = r.go || 0;
     r.cells.forEach(function (c) {
       var el = span("", c.fg, c.bg, go);
@@ -162,7 +182,7 @@
     var rows = [header()], used = 1;
     if (state.data && !state.rolling) {
       var subs = state.data.subpages;
-      var content = state.quiz && state.quiz.phase !== "intro" ? quizRows() : subs[state.sub % subs.length] || [];
+      var content = state.flash ? flashRows() : state.quiz && state.quiz.phase !== "intro" ? quizRows() : subs[state.sub % subs.length] || [];
       content.forEach(function (r) {
         if (used + (r.dh ? 2 : 1) <= ROWS - 1) { rows.push(contentRow(r)); used += r.dh ? 2 : 1; }
       });
@@ -287,11 +307,13 @@
 
   document.addEventListener("keydown", function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (closeFlash()) { e.preventDefault(); return; }
     if (tv.on && e.key !== "m") { setTv(false); e.preventDefault(); return; }
     if (e.key === "Enter" && e.target.dataset && e.target.dataset.go) { load(+e.target.dataset.go); e.preventDefault(); return; }
     if (key(e.key)) e.preventDefault();
   });
   document.addEventListener("click", function (e) {
+    if (closeFlash()) { e.stopPropagation(); e.preventDefault(); return; }
     if (tv.on) { setTv(false); e.stopPropagation(); }
   }, true);
   screen.addEventListener("click", function (e) {
@@ -312,13 +334,15 @@
     document.body.append(probe);
     cellW = probe.getBoundingClientRect().width / W || 12;
     probe.remove();
-    var padH = document.querySelector(".pad").getBoundingClientRect().height + 28;
+    var kiosk = document.body.classList.contains("kiosk");
+    var padH = kiosk ? 0 : document.querySelector(".pad").getBoundingClientRect().height + 28;
+    var edge = kiosk ? 0 : 16;
     var fw, fh;
     if (view.fill) {
-      fw = Math.max(window.innerWidth - 16, 280);
+      fw = Math.max(window.innerWidth - edge, 280);
       fh = Math.max(window.innerHeight - padH, 210);
     } else {
-      fw = Math.max(Math.min(window.innerWidth - 16, (window.innerHeight - padH) * 4 / 3), 280);
+      fw = Math.max(Math.min(window.innerWidth - edge, (window.innerHeight - padH) * 4 / 3), 280);
       fh = fw * 3 / 4;
     }
     frame.style.setProperty("--fw", fw + "px");
@@ -327,6 +351,8 @@
     screen.style.transform = "scale(" + fw / (cellW * W) + "," + fh / (LINE * ROWS) + ")";
   }
 
+  // ?kiosk=1: a screen of its own (such as a 7" touchscreen): no remote, the page fills it
+  if (new URLSearchParams(location.search).get("kiosk") === "1") document.body.classList.add("kiosk");
   window.addEventListener("resize", fit);
   // measure only once the teletext font is in: the fallback font is narrower
   (document.fonts ? document.fonts.load('20px "Bedstead"') : Promise.resolve()).then(fit, fit);
@@ -353,5 +379,6 @@
     }
   }
   setInterval(tick, 1000);
+  checkFlash(); setInterval(checkFlash, FLASH_MS);
   setInterval(function () { if (!state.typed && !state.quiz) load(state.page, 0, true); }, RELOAD_MS);
 })();

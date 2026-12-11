@@ -19,7 +19,7 @@ import httpx
 
 log = logging.getLogger(__name__)
 
-RESERVED = {400: 400, 600: 629, 700: 700}  # weather, TV listings, quiz (first: last)
+RESERVED = {400: 400, 600: 629, 700: 700, 800: 800}  # weather, TV, quiz, home (first: last)
 STORIES = 29  # pages after the feed's index page: 101 is the index, 102-130 the stories
 MAX_BYTES = 3 * 1024 * 1024
 REFRESH_S = 300
@@ -80,7 +80,7 @@ def validate(name: str, url: str, page: int, others: list[Feed]) -> str | None:
         return "Pick a page from 101 to 899 (100 is the index)."
     for first, last in RESERVED.items():
         if page <= last and first <= page + STORIES:
-            what = {400: "the weather", 600: "the TV listings"}.get(first, "the quiz")
+            what = {400: "the weather", 600: "the TV listings", 700: "the quiz"}.get(first, "Home Assistant")
             return f"Pages {first}-{last} are {what}: pick a page below {first - STORIES} or above {last}."
     for f in others:
         if abs(f.page - page) <= STORIES:
@@ -105,6 +105,9 @@ class Feeds:
         from stevefax.quiz import Quiz
 
         self.quiz = Quiz(data)
+        from stevefax.ha import Home
+
+        self.home = Home(data)
 
     # ------------------------------------------------------------ files
 

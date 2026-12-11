@@ -46,6 +46,15 @@ body.crt .frame::after { content: ""; position: absolute; inset: 0; pointer-even
 /* TV mode: only the screen; any key, click or tap leaves it */
 body.tv .pad { display: none; }
 body.tv { cursor: none; }
+/* kiosk (?kiosk=1): a small screen of its own; tap the Fastext row and links to move around */
+body.kiosk .pad { display: none; }
+body.kiosk main { padding: 0; gap: 0; }
+body.kiosk { cursor: none; }
+/* a newsflash's title flashes, as the real thing did */
+@media (prefers-reduced-motion: no-preference) {
+  .row.blink span { animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { visibility: hidden; } }
+}
 .links { display: flex; gap: 16px; margin: 0; }
 .links a { color: var(--c); }
 @media (max-width: 600px) { .pad { flex-direction: column-reverse; } .fast { grid-template-columns: repeat(4, 64px); } .digits { grid-template-columns: repeat(3, 64px); } }

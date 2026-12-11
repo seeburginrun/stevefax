@@ -29,6 +29,7 @@ You can also click a headline or a coloured link, or use the remote control unde
 | 400 | Weather for your town, from [Open-Meteo](https://open-meteo.com/) |
 | 600 | TV: what's on now on each channel; 601 onwards, each channel's next day |
 | 700 | Fastext Quiz: 10 questions a round, answered with the coloured keys |
+| 800 | Home: the states of the Home Assistant entities you choose |
 | others | Your feeds, each on its own block of pages |
 
 ## Music
@@ -45,11 +46,44 @@ each coloured key: press the key (or R, G, Y, C), or click the answer. You see
 straight away whether you were right, and your score at the end. Number keys still go to
 other pages.
 
+## Home Assistant
+
+On `/settings`, give the Home Assistant address (such as `http://192.168.1.10:8123`), a long-lived
+access token and the entities to show, one per line. Make the token on a Home Assistant user
+that isn't an administrator (Profile, Security tab). Page 800 then shows each entity's name and
+state, read every 30 seconds. The token is kept in `settings.json` on the server and never sent
+to the browser.
+
+### Newsflash
+
+Home Assistant can put a flashing message on every screen showing stevefax. The settings page
+shows the token. In Home Assistant's `configuration.yaml`, with the token in `secrets.yaml`:
+
+```yaml
+rest_command:
+  stevefax_flash:
+    url: http://<stevefax address>/api/flash
+    method: post
+    headers:
+      Authorization: !secret stevefax_flash
+    content_type: application/json
+    payload: '{"title": "{{ title }}", "text": "{{ text }}", "seconds": {{ seconds | default(30) }}}'
+```
+
+`secrets.yaml` holds `stevefax_flash: Bearer <token>`. Then call `rest_command.stevefax_flash`
+from an automation with `title` and `text`. An empty `text` clears the flash. A tap or key
+press closes it on that screen.
+
 ## For a TV or a spare screen
 
 Open `/?tv=1&crt=1` (add `&aspect=fill` for a widescreen). It goes through every page by
 itself: 10 seconds a page, 8 seconds a subpage. Music needs one key press or click, unless the
 browser is started with `--autoplay-policy=no-user-gesture-required`.
+
+For a small screen of its own, such as a Raspberry Pi with the 7" touchscreen, open
+`/?kiosk=1&aspect=fill#800`. The remote control is hidden and the page fills the screen: tap
+the coloured Fastext row or a headline to move around. Add `&tv=1` to have it go through the
+pages by itself.
 
 ## Feeds
 

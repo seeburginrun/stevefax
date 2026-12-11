@@ -115,3 +115,63 @@ def test_quiz_api(tmp_path: Path) -> None:
     with TestClient(create_app(tmp_path, start_loop=False)) as c:
         assert c.get("/api/page/700").json()["quiz"] is True
         assert len(c.get("/api/quiz").json()["questions"]) == 10
+
+
+STATES = [
+    {"entity_id": "sensor.lounge_temp", "state": "20.53", "attributes": {"friendly_name": "Lounge", "unit_of_measurement": "°C"}},  # noqa: E501
+    {"entity_id": "light.hall", "state": "on", "attributes": {"friendly_name": "Hall light"}},
+    {"entity_id": "sensor.other", "state": "1", "attributes": {}},
+]
+
+
+def test_home_assistant_page(tmp_path: Path) -> None:
+    import asyncio
+
+    from stevefax.ha import Home
+
+    seen = {}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen["auth"] = req.headers["authorization"]
+        return httpx.Response(200, json=STATES)
+
+    feeds = Feeds(tmp_path, transport=httpx.MockTransport(handler))
+    h = feeds.home
+    assert h.configure("ftp://x", "", []) is not None
+    assert h.configure("http://ha:8123", "", ["Bad Entity"]) is not None
+    assert h.configure("http://ha:8123/", "tok", ["sensor.lounge_temp", "light.hall", "switch.gone"]) is None
+
+    async def go() -> None:
+        async with httpx.AsyncClient(transport=feeds.transport) as c:
+            await h.refresh(c)
+
+    asyncio.run(go())
+    assert seen["auth"] == "Bearer tok"
+    page = Pages(feeds).page(800)
+    assert page is not None
+    lines = ["".join(c["t"] for c in r["cells"]) for r in page["subpages"][0]]
+    assert any("Lounge" in s and s.endswith("20.5 °C ") for s in lines)
+    assert any("Hall light" in s and "On" in s for s in lines)
+    assert any("switch.gone" in s and "Not found" in s for s in lines)
+    assert all(len(s) == 40 for s in lines if not s.startswith(" HOME"))
+    # the token is kept, and an empty token field keeps it
+    assert h.configure("http://ha:8123", "", ["light.hall"]) is None
+    assert Home(tmp_path).token == "tok" and Home(tmp_path).flash_token == h.flash_token
+
+
+def test_flash_api(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from stevefax.app import create_app
+
+    with TestClient(create_app(tmp_path, start_loop=False)) as c:
+        token = c.app.state.feeds.home.flash_token
+        assert c.post("/api/flash", json={"text": "hi"}).status_code == 401
+        assert c.post("/api/flash", json={"text": "hi"}, headers={"Authorization": "Bearer nope"}).status_code == 401
+        auth = {"Authorization": f"Bearer {token}"}
+        assert c.post("/api/flash", json={"title": "Door", "text": "Someone's here"}, headers=auth).status_code == 200
+        f = c.get("/api/flash").json()
+        assert f["title"] == "Door" and f["text"] == "Someone's here" and "until" not in f
+        assert c.post("/api/flash", json={"text": ""}, headers=auth).status_code == 200
+        assert c.get("/api/flash").json() == {}
+        assert token in c.get("/settings").text

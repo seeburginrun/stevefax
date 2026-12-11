@@ -4,6 +4,9 @@ import asyncio
 import contextlib
 import html
 import os
+import secrets
+import time
+import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -25,9 +28,10 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        task = asyncio.create_task(feeds.loop()) if start_loop else None
+        loops = [feeds.loop(), feeds.home.loop(feeds.transport)] if start_loop else []
+        tasks = [asyncio.create_task(c) for c in loops]
         yield
-        if task:
+        for task in tasks:
             task.cancel()
 
     app = FastAPI(title="stevefax", lifespan=lifespan, docs_url=None, redoc_url=None)
@@ -53,7 +57,7 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
         return JSONResponse(p, headers={"Cache-Control": "no-store"})
 
     @app.get("/settings", response_class=HTMLResponse)
-    async def settings(error: str = "") -> str:
+    async def settings(request: Request, error: str = "") -> str:
         rows = "".join(
             f"<tr><td>{f.page}</td><td>{html.escape(f.name)}</td>"
             f"<td class=url>{html.escape(f.url)}</td>"
@@ -66,6 +70,8 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
         err = f"<p class=err role=alert>{html.escape(error)}</p>" if error else ""
         town = (feeds.weather.place or {}).get("name", "")
         tv = feeds.tv.settings()
+        ha = feeds.home.settings()
+        host = html.escape(request.headers.get("host", "stevefax:8752"))
         return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1"><title>stevefax: feeds</title>
 <link rel=stylesheet href=/static/settings.css></head><body><main>
@@ -89,6 +95,24 @@ Leave it empty to turn the weather off.</p>
 BBC One West HD or BBC One Lon HD. Leave the country empty to turn TV listings off.</p>
 <details><summary>Every channel in the guide ({len(tv["names"])})</summary>
 <p class=hint>{html.escape(", ".join(tv["names"]))}</p></details>
+<h2>Home Assistant (page 800)</h2>
+<form method=post action=/settings/ha class=add>
+<label>Address <input name=url type=url value="{html.escape(ha["url"])}" placeholder=http://192.168.1.10:8123></label>
+<label>Long-lived access token <input name=token type=password autocomplete=off
+placeholder="{"Saved: leave empty to keep it" if ha["token_set"] else "From your HA profile, Security tab"}"></label>
+<label>Entities, one per line, in order (up to 40)
+<textarea name=entities rows=8 placeholder=sensor.living_room_temperature>
+{html.escape(chr(10).join(ha["entities"]))}</textarea></label>
+<button>Save</button></form>
+<p class=hint>The token stays in settings.json on this server; pages only show the states. Make
+it on a Home Assistant user that isn't an administrator. Leave the address empty to turn it off.
+{f"<br><span class=err>{html.escape(feeds.home.error)}</span>" if feeds.home.error else ""}</p>
+<h2>Newsflash</h2>
+<p class=hint>Home Assistant (or anything else) can put a flashing message on every screen:
+<code>POST http://{host}/api/flash</code> with the header
+<code>Authorization: Bearer {html.escape(feeds.home.flash_token)}</code> and a body such as
+<code>{{"title": "Doorbell", "text": "Someone is at the front door", "seconds": 30}}</code>.
+An empty text clears it.</p>
 <h2>Add a feed</h2>
 <form method=post action=/settings/add class=add>
 <label>Name <input name=name maxlength=20 required placeholder=Business></label>
@@ -142,6 +166,40 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
         async with httpx.AsyncClient(timeout=120, transport=feeds.transport, follow_redirects=True) as client:
             await feeds.tv.refresh(client, force=True)
         return RedirectResponse("/settings", status_code=303)
+
+    @app.post("/settings/ha")
+    async def ha_settings(request: Request, url: str = Form(""), token: str = Form(""), entities: str = Form("")):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if err := feeds.home.configure(url, token, entities.splitlines()):
+            return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
+        async with httpx.AsyncClient(timeout=10, transport=feeds.transport) as client:
+            await feeds.home.refresh(client)
+        return RedirectResponse("/settings", status_code=303)
+
+    flash: dict[str, object] = {}
+
+    @app.post("/api/flash")
+    async def post_flash(request: Request) -> JSONResponse:
+        auth = request.headers.get("authorization", "")
+        if not secrets.compare_digest(auth.encode(), f"Bearer {feeds.home.flash_token}".encode()):
+            return JSONResponse({"error": "wrong or missing token"}, status_code=401)
+        try:
+            body = await request.json()
+            text_ = str(body.get("text", "")).strip()[:240]
+            title = str(body.get("title") or "Newsflash").strip()[:30]
+            seconds = min(max(int(body.get("seconds", 30)), 5), 3600)
+        except (ValueError, TypeError, AttributeError):
+            return JSONResponse({"error": "send JSON: text, and optionally title and seconds"}, status_code=400)
+        flash.clear()
+        if text_:
+            flash.update(id=uuid.uuid4().hex, title=title, text=text_, until=time.time() + seconds)
+        return JSONResponse({"ok": True})
+
+    @app.get("/api/flash")
+    async def get_flash() -> JSONResponse:
+        live = flash if flash and float(flash["until"]) > time.time() else {}  # type: ignore[arg-type]
+        return JSONResponse({k: v for k, v in live.items() if k != "until"}, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/quiz")
     async def quiz() -> JSONResponse:
