@@ -364,8 +364,24 @@
     screen.style.transform = "scale(" + fw / (cellW * W) + "," + fh / (LINE * ROWS) + ")";
   }
 
-  // ?kiosk=1: a screen of its own (such as a 7" touchscreen): no remote, the page fills it
-  if (new URLSearchParams(location.search).get("kiosk") === "1") document.body.classList.add("kiosk");
+  // which buttons this screen shows, as set for it on /settings (?screen=name; ?kiosk=1 starts
+  // a new screen with none); with none it fills the display (kiosk mode)
+  var here = new URLSearchParams(location.search), kioskWanted = here.get("kiosk") === "1";
+  var screenName = here.get("screen") || "default", shows = "";
+  function applyScreen(s) {
+    var key = s.remote + "/" + s.controls;
+    if (key === shows) return;
+    shows = key;
+    document.body.classList.toggle("no-remote", !s.remote);
+    document.body.classList.toggle("no-controls", !s.controls);
+    document.body.classList.toggle("kiosk", !s.remote && !s.controls);
+    fit();
+  }
+  function checkScreen() {
+    fetch("/api/screen?name=" + encodeURIComponent(screenName) + "&kiosk=" + (kioskWanted ? 1 : 0))
+      .then(function (r) { return r.json(); }).then(applyScreen).catch(function () {});
+  }
+  if (kioskWanted) applyScreen({ remote: false, controls: false });
   window.addEventListener("resize", fit);
   // measure only once the teletext font is in: the fallback font is narrower
   (document.fonts ? document.fonts.load('20px "Bedstead"') : Promise.resolve()).then(fit, fit);
@@ -394,5 +410,6 @@
   }
   setInterval(tick, 1000);
   checkFlash(); setInterval(checkFlash, FLASH_MS);
+  checkScreen(); setInterval(checkScreen, FLASH_MS);
   setInterval(function () { if (!state.typed && !state.quiz) load(state.page, 0, true); }, RELOAD_MS);
 })();

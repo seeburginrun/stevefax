@@ -107,10 +107,16 @@ Open `/?tv=1&crt=1` (add `&aspect=fill` for a widescreen). It goes through every
 itself: 10 seconds a page, 8 seconds a subpage. Music needs one key press or click, unless the
 browser is started with `--autoplay-policy=no-user-gesture-required`.
 
-For a small screen of its own, such as a Raspberry Pi with the 7" touchscreen, open
-`/?kiosk=1&aspect=fill#800`. The remote control is hidden and the page fills the screen: tap
-the coloured Fastext row or a headline to move around. Add `&tv=1` to have it go through the
-pages by itself.
+For a small screen of its own, such as a Raspberry Pi with the 7" touchscreen, give it a name
+and start it in kiosk mode: `/?screen=flipboard&kiosk=1&aspect=fill#850`. Kiosk mode hides the
+remote control and the other buttons and fills the display; tap the coloured Fastext row or a
+headline to move around. Add `&tv=1` to have it go through the pages by itself.
+
+The **Screens** section on `/settings` lists every named screen (browsers without a name share
+"default") with two switches: the remote control (number pad and colour buttons) and the other
+buttons (TV mode, Music, Style, 4:3, CRT, Feeds). A screen picks up a change within 5 seconds,
+so you can turn the Flipboard's remote on from your phone and off again. On short screens the
+remote sits on one row under the page.
 
 ## Feeds
 

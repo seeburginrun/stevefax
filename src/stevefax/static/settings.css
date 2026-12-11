@@ -17,3 +17,5 @@ input, textarea, button { font: inherit; padding: 6px 8px; background: #111; col
 input:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid #ff0; outline-offset: 2px; }
 button { cursor: pointer; width: fit-content; }
 summary { cursor: pointer; color: #0ff; margin-top: 12px; }
+form.inline { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+form.inline label { display: inline-flex; gap: 6px; align-items: center; }

@@ -238,3 +238,19 @@ def test_plex_now_playing_and_start_flash(tmp_path: Path) -> None:
     feeds.flash.clear()
     asyncio.run(go())  # still the same thing: no second flash
     assert feeds.flash == {}
+
+
+def test_screens_switched_from_settings(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from stevefax.app import create_app
+
+    with TestClient(create_app(tmp_path, start_loop=False)) as c:
+        assert c.get("/api/screen?name=flipboard&kiosk=1").json() == {"remote": False, "controls": False}
+        assert c.get("/api/screen").json() == {"remote": True, "controls": True}
+        assert c.get("/api/screen?name=Bad%20Name!").json() == {"remote": True, "controls": True}  # as default
+        assert "flipboard" in c.get("/settings").text
+        c.post("/settings/screen", data={"name": "flipboard", "remote": "1"})
+        assert c.get("/api/screen?name=flipboard&kiosk=1").json() == {"remote": True, "controls": False}
+        c.post("/settings/screen", data={"name": "flipboard", "forget": "1"})
+        assert "flipboard" not in c.app.state.feeds.screens.screens

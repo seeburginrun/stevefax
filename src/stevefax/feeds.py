@@ -114,6 +114,9 @@ class Feeds:
         from stevefax.plex import Plex
 
         self.plex = Plex(data)
+        from stevefax.screens import Screens
+
+        self.screens = Screens(data)
         self.flash: dict[str, Any] = {}  # the newsflash on every screen: id, title, text, until
         self.plex.on_start = lambda title, text: self.set_flash(title, text, 20)
 

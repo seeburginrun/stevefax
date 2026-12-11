@@ -48,6 +48,8 @@ body.tv .pad { display: none; }
 body.tv { cursor: none; }
 /* kiosk (?kiosk=1): a small screen of its own; tap the Fastext row and links to move around */
 body.kiosk .pad { display: none; }
+body.no-remote .digits, body.no-remote .fast { display: none; }
+body.no-controls .modes, body.no-controls .links { display: none; }
 body.kiosk main { padding: 0; gap: 0; }
 body.kiosk { cursor: none; }
 /* a newsflash's title flashes, as the real thing did */
@@ -58,4 +60,13 @@ body.kiosk { cursor: none; }
 .links { display: flex; gap: 16px; margin: 0; }
 .links a { color: var(--c); }
 @media (max-width: 600px) { .pad { flex-direction: column-reverse; } .fast { grid-template-columns: repeat(4, 64px); } .digits { grid-template-columns: repeat(3, 64px); } }
+/* short screens (a 7" touchscreen): the remote on one compact row under the page */
+@media (max-height: 600px) and (min-width: 601px) {
+  main { gap: 6px; padding: 4px; }
+  .pad { gap: 8px; }
+  .digits { grid-template-columns: repeat(12, 40px); gap: 4px; }
+  .fast { grid-template-columns: repeat(4, 40px); gap: 4px; }
+  .pad button { height: 36px; font-size: 16px; }
+  .modes button { font-size: 13px; padding: 0 8px; }
+}
 @media (prefers-reduced-motion: reduce) { .screen { transition: none; } }

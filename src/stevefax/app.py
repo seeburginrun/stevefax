@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 from stevefax.feeds import Feeds
-from stevefax.pages import INDEX, Pages
+from stevefax.pages import INDEX, Pages, when
 
 STATIC = Path(__file__).parent / "static"
 
@@ -70,6 +70,19 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
         town = (feeds.weather.place or {}).get("name", "")
         tv = feeds.tv.settings()
         ha = feeds.home.settings()
+
+        def tick(on: bool) -> str:
+            return " checked" if on else ""
+
+        screen_rows = "".join(
+            f"<tr><td>{html.escape(name)}</td><td>{html.escape(when(feeds.screens.seen.get(name, '')))}</td>"
+            f"<td colspan=2><form method=post action=/settings/screen class=inline>"
+            f"<input type=hidden name=name value={html.escape(name)}>"
+            f"<label><input type=checkbox name=remote value=1{tick(s['remote'])}> Remote control</label> "
+            f"<label><input type=checkbox name=controls value=1{tick(s['controls'])}> Other buttons</label> "
+            f"<button>Save</button> <button name=forget value=1>Forget</button></form></td></tr>"
+            for name, s in sorted(feeds.screens.screens.items())
+        )
         host = html.escape(request.headers.get("host", "stevefax:8752"))
         return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1"><title>stevefax: feeds</title>
@@ -77,6 +90,13 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
 <h1>stevefax feeds</h1><p><a href=/>Back to the pages</a></p>{err}
 <table><thead><tr><th>Page</th><th>Name</th><th>Address</th><th>Stories</th><th></th></tr></thead>
 <tbody>{rows}</tbody></table>
+<h2>Screens</h2>
+<table><thead><tr><th>Screen</th><th>Last seen</th><th colspan=2>Shows</th></tr></thead>
+<tbody>{screen_rows or "<tr><td colspan=4>None yet.</td></tr>"}</tbody></table>
+<p class=hint>Name a screen in its address, such as <code>/?screen=flipboard</code>; browsers without
+a name share "default". With both off, a screen fills its display (kiosk mode); changes reach it
+within 5 seconds. <code>&amp;kiosk=1</code> starts a new screen with both off. This page stays at
+<code>/settings</code> whatever a screen shows.</p>
 <h2>Weather</h2>
 <form method=post action=/settings/weather class=add>
 <label>Town for page 400 <input name=town maxlength=60 value="{html.escape(town)}" placeholder=Leeds></label>
@@ -188,6 +208,22 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
         async with httpx.AsyncClient(timeout=10, transport=feeds.transport) as client:
             await feeds.home.refresh(client)
         return RedirectResponse("/settings", status_code=303)
+
+    @app.post("/settings/screen")
+    async def screen_settings(
+        request: Request, name: str = Form(), remote: str = Form(""), controls: str = Form(""), forget: str = Form("")
+    ):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if forget:
+            feeds.screens.forget(name)
+        else:
+            feeds.screens.set(name, remote == "1", controls == "1")
+        return RedirectResponse("/settings", status_code=303)
+
+    @app.get("/api/screen")
+    async def screen_check(name: str = "default", kiosk: int = 0) -> JSONResponse:
+        return JSONResponse(feeds.screens.check_in(name, bool(kiosk)), headers={"Cache-Control": "no-store"})
 
     @app.post("/settings/plex")
     async def plex_settings(request: Request, url: str = Form(""), token: str = Form(""), announce: str = Form("")):
