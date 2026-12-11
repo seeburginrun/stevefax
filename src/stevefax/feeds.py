@@ -19,7 +19,7 @@ import httpx
 
 log = logging.getLogger(__name__)
 
-RESERVED = {400: 400, 600: 629}  # the weather page, the TV listings (first: last)
+RESERVED = {400: 400, 600: 629, 700: 700}  # weather, TV listings, quiz (first: last)
 STORIES = 29  # pages after the feed's index page: 101 is the index, 102-130 the stories
 MAX_BYTES = 3 * 1024 * 1024
 REFRESH_S = 300
@@ -80,7 +80,7 @@ def validate(name: str, url: str, page: int, others: list[Feed]) -> str | None:
         return "Pick a page from 101 to 899 (100 is the index)."
     for first, last in RESERVED.items():
         if page <= last and first <= page + STORIES:
-            what = "the weather" if first == 400 else "the TV listings"
+            what = {400: "the weather", 600: "the TV listings"}.get(first, "the quiz")
             return f"Pages {first}-{last} are {what}: pick a page below {first - STORIES} or above {last}."
     for f in others:
         if abs(f.page - page) <= STORIES:
@@ -102,6 +102,9 @@ class Feeds:
         from stevefax.tv import Listings
 
         self.tv = Listings(data)
+        from stevefax.quiz import Quiz
+
+        self.quiz = Quiz(data)
 
     # ------------------------------------------------------------ files
 
@@ -184,7 +187,7 @@ class Feeds:
             headers={"User-Agent": "stevefax/0.1 (RSS reader)"},
         ) as client:
             jobs = [*(self.fetch(client, f) for f in list(self.feeds)), self.weather.refresh(client)]
-            await asyncio.gather(*jobs, self.tv.refresh(client))
+            await asyncio.gather(*jobs, self.tv.refresh(client), self.quiz.refresh(client))
         self.save_cache()
 
     async def loop(self) -> None:

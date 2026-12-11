@@ -143,6 +143,10 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
             await feeds.tv.refresh(client, force=True)
         return RedirectResponse("/settings", status_code=303)
 
+    @app.get("/api/quiz")
+    async def quiz() -> JSONResponse:
+        return JSONResponse({"questions": feeds.quiz.round()}, headers={"Cache-Control": "no-store"})
+
     @app.get("/api/tour")
     async def tour() -> list[int]:
         return pages.tour()

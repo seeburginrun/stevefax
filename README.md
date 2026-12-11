@@ -28,6 +28,7 @@ You can also click a headline or a coloured link, or use the remote control unde
 | 100 | Index: the logo in block graphics, top stories and every section |
 | 400 | Weather for your town, from [Open-Meteo](https://open-meteo.com/) |
 | 600 | TV: what's on now on each channel; 601 onwards, each channel's next day |
+| 700 | Fastext Quiz: 10 questions a round, answered with the coloured keys |
 | others | Your feeds, each on its own block of pages |
 
 ## Music
@@ -36,6 +37,13 @@ You can also click a headline or a coloured link, or use the remote control unde
 walking bass, brushed drums and a vibraphone tune. The progressions change every 8 bars and
 the key every 32, so it doesn't loop. Browsers only play sound after a click or a key press, so
 it starts on the first one if it was on last time.
+
+## Fastext Quiz
+
+Page 700 is a quiz. Press red to start a round of 10 questions. Each has four answers, one on
+each coloured key: press the key (or R, G, Y, C, or A to D), or click the answer. You see
+straight away whether you were right, and your score at the end. Number keys still go to
+other pages.
 
 ## For a TV or a spare screen
 
@@ -88,3 +96,7 @@ has one schedule per region, not per county.
 
 The screen font is [Bedstead](https://bjh21.me.uk/bedstead/) by Ben Harris, which is in the
 public domain (CC0).
+
+Quiz questions come from [Open Trivia DB](https://opentdb.com/) under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). If it can't be reached,
+stevefax uses a few questions of its own.

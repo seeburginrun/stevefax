@@ -87,3 +87,31 @@ async def test_weather_and_tv_pages(tmp_path: Path) -> None:
     assert any("NOW 7°C" in r for r in rows) and any("Light rain" in r for r in rows)
     assert all(sum(len(c["t"]) for c in r["cells"]) == 40 for r in w["subpages"][0])
     assert 601 in pages.numbers() and 602 in pages.numbers() and 400 in pages.tour()
+
+
+def test_quiz_parse_and_round(tmp_path: Path) -> None:
+    import random
+
+    from stevefax.quiz import OWN, Quiz, parse
+
+    qs = parse({"results": [
+        {"type": "multiple", "question": "What%20is%201%2B1%3F", "correct_answer": "2",
+         "incorrect_answers": ["1", "3", "4"], "category": "Maths"},
+        {"type": "boolean", "question": "x", "correct_answer": "True", "incorrect_answers": ["False"]},
+    ]})  # fmt: skip
+    assert [(q.q, q.right) for q in qs] == [("What is 1+1?", "2")]
+    quiz = Quiz(tmp_path)
+    r = quiz.round(random.Random(1))  # empty pool: stevefax's own questions
+    assert len(r) == 10 and {x["q"] for x in r} <= {q.q for q in OWN}
+    for x in r:
+        assert len(x["answers"]) == 4 and 0 <= x["right"] < 4
+
+
+def test_quiz_api(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from stevefax.app import create_app
+
+    with TestClient(create_app(tmp_path, start_loop=False)) as c:
+        assert c.get("/api/page/700").json()["quiz"] is True
+        assert len(c.get("/api/quiz").json()["questions"]) == 10

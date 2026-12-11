@@ -10,6 +10,81 @@
   var tvButton = document.getElementById("tv"), musicButton = document.getElementById("music");
   var aspectButton = document.getElementById("aspect"), crtButton = document.getElementById("crt");
   var view = { fill: false, crt: false };
+  var COLOURS = ["r", "g", "y", "c"], NAMES = ["RED", "GREEN", "YELLOW", "CYAN"];
+
+  // ---------------------------------------------------------------- Fastext Quiz (page 700)
+  function wrap(s, width) {
+    var lines = [], line = "";
+    String(s).split(/\s+/).forEach(function (w) {
+      if (!w) return;
+      if ((line + " " + w).trim().length > width) { if (line) lines.push(line); line = w.slice(0, width); }
+      else line = (line + " " + w).trim();
+    });
+    if (line) lines.push(line);
+    return lines;
+  }
+  function trow(s, fg, bg, extra) {
+    var r = { cells: [{ t: pad(s, W), fg: fg || "w", bg: bg || "k" }] };
+    for (var k in extra || {}) r[k] = extra[k];
+    return r;
+  }
+  function band(title) {
+    var q = state.quiz, right = q && q.qs ? " " + Math.min(q.i + 1, q.qs.length) + "/" + q.qs.length + " " : " ";
+    return { dh: true, cells: [{ t: pad(" " + title.toUpperCase(), W - right.length), fg: "y", bg: "b" }, { t: right, fg: "w", bg: "b" }] };
+  }
+
+  function quizRows() {
+    var q = state.quiz, rows = [band("Fastext Quiz"), trow("")];
+    if (q.phase === "loading") return rows.concat([trow(" Shuffling the questions...", "c")]);
+    if (q.phase === "end") {
+      var n = q.qs.length, s = q.score;
+      var verdict = s === n ? "A perfect score!" : s >= n * 0.7 ? "Brilliant!" : s >= n * 0.4 ? "Not bad at all." : "Better luck next time.";
+      return rows.concat([trow(" FINAL SCORE", "y"), trow(""),
+        { dh: true, cells: [{ t: pad("   " + s + " out of " + n, W), fg: "w", bg: "k" }] }, trow(""),
+        trow(" " + verdict, "g"), trow(""), trow(" RED to play again", "r", "k", { fast: 0 }), trow(" CYAN for the index", "c", "k", { fast: 3 })]);
+    }
+    var item = q.qs[q.i];
+    rows.push(trow(" " + (item.category || "General knowledge"), "c"));
+    wrap(item.q, W - 2).slice(0, 4).forEach(function (l) { rows.push(trow(" " + l, "w")); });
+    rows.push(trow(""));
+    item.answers.forEach(function (a, i) {
+      var lines = wrap(a, W - 10).slice(0, 2);
+      var fg = COLOURS[i], bg = "k";
+      if (q.phase === "shown" && i === item.right) { fg = "k"; bg = "g"; }
+      else if (q.phase === "shown" && i === q.picked) { fg = "k"; bg = "r"; }
+      rows.push({ fast: i, cells: [{ t: pad(" " + NAMES[i], 8), fg: fg, bg: bg }, { t: pad(" " + lines[0], W - 8), fg: fg, bg: bg }] });
+      if (lines[1]) rows.push({ fast: i, cells: [{ t: pad("", 8), fg: fg, bg: bg }, { t: pad(" " + lines[1], W - 8), fg: fg, bg: bg }] });
+    });
+    rows.push(trow(""));
+    if (q.phase === "shown") {
+      var ok = q.picked === item.right;
+      rows.push(trow(ok ? " CORRECT!" : " WRONG! It was " + NAMES[item.right].toLowerCase() + ".", ok ? "g" : "r"));
+    }
+    rows.push(trow(" Score: " + q.score + "   Press any colour to go on", "y"));
+    return rows;
+  }
+
+  function quizStart() {
+    state.quiz = { phase: "loading" }; draw();
+    fetch("/api/quiz").then(function (r) { return r.json(); }).then(function (j) {
+      state.quiz = { phase: "ask", qs: j.questions, i: 0, score: 0, picked: -1 }; draw();
+    }).catch(function () { state.quiz = null; state.error = "The quiz couldn't load. Try again in a moment."; draw(); });
+  }
+
+  // a coloured key while page 700 is up: start, answer, go on, or (at the end) again / index
+  function quizKey(i) {
+    var q = state.quiz;
+    if (!q || q.phase === "intro") { if (i === 0) quizStart(); else fastext(i); return; }
+    if (q.phase === "loading") return;
+    if (q.phase === "ask") {
+      q.picked = i; if (i === q.qs[q.i].right) q.score++;
+      q.phase = "shown"; draw(); return;
+    }
+    if (q.phase === "shown") {
+      q.i++; q.phase = q.i >= q.qs.length ? "end" : "ask"; q.picked = -1; draw(); return;
+    }
+    if (q.phase === "end") { if (i === 0) quizStart(); else if (i === 3) load(100); }
+  }
 
   function remember(name, value) { try { localStorage.setItem("stevefax-" + name, value); } catch (e) { /* private mode */ } }
   function recall(name) { try { return localStorage.getItem("stevefax-" + name); } catch (e) { return null; } }
@@ -60,6 +135,7 @@
     var go = r.go || 0;
     r.cells.forEach(function (c) {
       var el = span("", c.fg, c.bg, go);
+      if (r.fast !== undefined) { el.dataset.fast = r.fast; el.style.cursor = "pointer"; }
       if (r.dh) { var i = document.createElement("i"); i.textContent = c.t; el.append(i); } else { el.textContent = c.t; }
       row.append(el);
     });
@@ -70,9 +146,14 @@
     var row = document.createElement("div");
     row.className = "row";
     var fast = (state.data && state.data.fastext) || [];
+    var q = state.quiz && state.quiz.phase !== "intro" ? state.quiz : null;
     ["r", "g", "y", "c"].forEach(function (col, i) {
       var f = fast[i];
-      row.append(f ? span(pad(" " + f[0], 10), col, "k", f[1]) : span(pad("", 10)));
+      if (q) {
+        var label = q.phase === "ask" ? ["A", "B", "C", "D"][i] : q.phase === "end" ? ["Again", "", "", "Index"][i] : "Next";
+        var el = span(pad(" " + label, 10), col, "k");
+        el.dataset.fast = i; el.style.cursor = "pointer"; row.append(el);
+      } else row.append(f ? span(pad(" " + f[0], 10), col, "k", f[1]) : span(pad("", 10)));
     });
     return row;
   }
@@ -81,7 +162,8 @@
     var rows = [header()], used = 1;
     if (state.data && !state.rolling) {
       var subs = state.data.subpages;
-      (subs[state.sub % subs.length] || []).forEach(function (r) {
+      var content = state.quiz && state.quiz.phase !== "intro" ? quizRows() : subs[state.sub % subs.length] || [];
+      content.forEach(function (r) {
         if (used + (r.dh ? 2 : 1) <= ROWS - 1) { rows.push(contentRow(r)); used += r.dh ? 2 : 1; }
       });
     } else if (state.error && !state.rolling) {
@@ -158,7 +240,10 @@
         clearInterval(roll);
         state.rolling = false;
         state.page = state.shown = res.j.page;
-        if (res.ok) { state.data = res.j; state.error = ""; if (!keepSub) state.sub = 0; }
+        if (res.ok) {
+          if (!keepSub || !res.j.quiz) state.quiz = res.j.quiz ? { phase: "intro" } : null;
+          state.data = res.j; state.error = ""; if (!keepSub) state.sub = 0;
+        }
         else { state.data = null; state.error = "Page " + res.j.page + " isn't on stevefax. Try 100."; }
         if (history.replaceState) history.replaceState(null, "", "#" + state.page);
         storyLink.hidden = !(state.data && state.data.link);
@@ -186,7 +271,10 @@
       return true;
     }
     var map = { r: 0, g: 1, y: 2, c: 3, F1: 0, F2: 1, F3: 2, F4: 3 };
-    if (k in map) { fastext(map[k]); return true; }
+    if (state.data && state.data.quiz && state.quiz && state.quiz.phase !== "intro" && state.quiz.phase !== "end" && /^[a-d]$/.test(k)) {
+      quizKey("abcd".indexOf(k)); return true;
+    }
+    if (k in map) { if (state.data && state.data.quiz) quizKey(map[k]); else fastext(map[k]); return true; }
     if (k === "ArrowRight" || k === "PageDown" || k === "+") { load(state.page, 1); return true; }
     if (k === "ArrowLeft" || k === "PageUp" || k === "-") { load(state.page, -1); return true; }
     if ((k === "ArrowDown" || k === "ArrowUp") && state.data && state.data.subpages.length > 1) {
@@ -210,6 +298,8 @@
     if (tv.on) { setTv(false); e.stopPropagation(); }
   }, true);
   screen.addEventListener("click", function (e) {
+    var f = e.target.closest("[data-fast]");
+    if (f && state.data && state.data.quiz) { quizKey(+f.dataset.fast); return; }
     var a = e.target.closest("[data-go]");
     if (a) load(+a.dataset.go);
   });
@@ -266,5 +356,5 @@
     }
   }
   setInterval(tick, 1000);
-  setInterval(function () { if (!state.typed) load(state.page, 0, true); }, RELOAD_MS);
+  setInterval(function () { if (!state.typed && !state.quiz) load(state.page, 0, true); }, RELOAD_MS);
 })();

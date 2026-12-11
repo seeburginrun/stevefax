@@ -21,6 +21,7 @@ ROWS = 22  # rows 1-22
 INDEX = 100
 WEATHER = 400
 TV = 600
+QUIZ = 700
 
 Row = dict[str, Any]
 
@@ -116,7 +117,7 @@ class Pages:
         return [c for c in self.feeds.tv.channels if c in g]
 
     def numbers(self) -> list[int]:
-        out = [INDEX, WEATHER, TV, *(TV + 1 + i for i in range(len(self.tv_channels())))]
+        out = [INDEX, WEATHER, TV, QUIZ, *(TV + 1 + i for i in range(len(self.tv_channels())))]
         for f in self.feeds.feeds:
             out += [f.page, *(f.page + 1 + i for i in range(len(f.stories)))]
         return sorted(set(out))
@@ -139,6 +140,8 @@ class Pages:
             return self.index()
         if n == WEATHER:
             return self.weather()
+        if n == QUIZ:
+            return self.quiz()
         chans = self.tv_channels()
         if n == TV:
             return self.listings()
@@ -157,7 +160,7 @@ class Pages:
         if fs:
             rows += [r for i, s in enumerate(fs[0].stories[:4]) for r in entry(s.title, fs[0].page + 1 + i)]
         rows += [text(""), text(" SECTIONS", "y")]
-        extra = [("Weather", WEATHER)] + ([("TV", TV)] if self.feeds.tv.country else [])
+        extra = [("Weather", WEATHER), ("Quiz", QUIZ)] + ([("TV", TV)] if self.feeds.tv.country else [])
         sections = sorted([(f.name, f.page) for f in fs] + extra, key=lambda s: s[1])
         rows += [
             {
@@ -281,6 +284,26 @@ class Pages:
             "page": n,
             "subpages": split(name, [], body),
             "fastext": [("Next", following), ("TV", TV), ("Weather", WEATHER), ("Index", INDEX)],
+        }
+
+    def quiz(self) -> dict[str, Any]:
+        """The quiz's front page; the browser runs the game itself (see stevefax.js)."""
+        rows: list[Row | list[Row]] = [
+            *wrapped(
+                "Ten questions, four answers each. Press the coloured key, or click the answer, "
+                "that matches the one you think is right.",
+                "w",
+            ),
+            text(""),
+            *wrapped("Questions from Open Trivia DB.", "c"),
+            text(""),
+            text(" Press RED to start", "r"),
+        ]
+        return {
+            "page": QUIZ,
+            "quiz": True,
+            "subpages": split("Fastext Quiz", [], rows),
+            "fastext": [("Start", QUIZ), ("TV", TV), ("Weather", WEATHER), ("Index", INDEX)],
         }
 
     def tour(self) -> list[int]:
