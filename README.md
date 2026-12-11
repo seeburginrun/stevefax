@@ -118,6 +118,12 @@ buttons (TV mode, Music, Style, 4:3, CRT, Feeds). A screen picks up a change wit
 so you can turn the Flipboard's remote on from your phone and off again. On short screens the
 remote sits on one row under the page.
 
+Each screen can also have its CRT filter, shape (4:3 or fill), TV mode, music and music style
+fixed there, or left as "Screen's choice" so its own buttons decide. A fixed setting is applied
+when it arrives or changes, so a screen in kiosk mode can be switched to CRT from your phone.
+Music on a screen nobody touches needs its browser started with
+`--autoplay-policy=no-user-gesture-required`.
+
 ## Feeds
 
 Open **Feeds** (`/settings`) to add or remove feeds, set the town for the weather, and pick

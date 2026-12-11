@@ -367,8 +367,19 @@
   // which buttons this screen shows, as set for it on /settings (?screen=name; ?kiosk=1 starts
   // a new screen with none); with none it fills the display (kiosk mode)
   var here = new URLSearchParams(location.search), kioskWanted = here.get("kiosk") === "1";
-  var screenName = here.get("screen") || "default", shows = "";
+  var screenName = here.get("screen") || "default", shows = "", fixed = {};
+  // settings fixed on /settings: applied when they first arrive or change, so the screen's own
+  // buttons still work in between
+  var FIX = {
+    crt: function (v) { setCrt(v === "on"); }, shape: function (v) { setAspect(v === "fill"); },
+    tv: function (v) { setTv(v === "on"); }, music: function (v) { setMusic(v === "on"); },
+    style: function (v) { setStyle(v); }
+  };
   function applyScreen(s) {
+    Object.keys(FIX).forEach(function (k) {
+      if (s[k] && s[k] !== fixed[k]) FIX[k](s[k]);
+      fixed[k] = s[k];
+    });
     var key = s.remote + "/" + s.controls;
     if (key === shows) return;
     shows = key;

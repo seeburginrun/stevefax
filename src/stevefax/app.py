@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 from stevefax.feeds import Feeds
 from stevefax.pages import INDEX, Pages, when
+from stevefax.screens import OPTIONS
 
 STATIC = Path(__file__).parent / "static"
 
@@ -80,7 +81,19 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
             f"<input type=hidden name=name value={html.escape(name)}>"
             f"<label><input type=checkbox name=remote value=1{tick(s['remote'])}> Remote control</label> "
             f"<label><input type=checkbox name=controls value=1{tick(s['controls'])}> Other buttons</label> "
-            f"<button>Save</button> <button name=forget value=1>Forget</button></form></td></tr>"
+            + "".join(
+                f"<label>{label} <select name={k}><option value=''>Screen's choice</option>"
+                + "".join(f"<option{' selected' if s.get(k) == v else ''}>{v}</option>" for v in OPTIONS[k])
+                + "</select></label> "
+                for k, label in (
+                    ("crt", "CRT"),
+                    ("shape", "Shape"),
+                    ("tv", "TV mode"),
+                    ("music", "Music"),
+                    ("style", "Style"),
+                )  # fmt: skip
+            )
+            + "<button>Save</button> <button name=forget value=1>Forget</button></form></td></tr>"
             for name, s in sorted(feeds.screens.screens.items())
         )
         host = html.escape(request.headers.get("host", "stevefax:8752"))
@@ -95,7 +108,10 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
 <tbody>{screen_rows or "<tr><td colspan=4>None yet.</td></tr>"}</tbody></table>
 <p class=hint>Name a screen in its address, such as <code>/?screen=flipboard</code>; browsers without
 a name share "default". With both off, a screen fills its display (kiosk mode); changes reach it
-within 5 seconds. <code>&amp;kiosk=1</code> starts a new screen with both off. This page stays at
+within 5 seconds. CRT, shape, TV mode, music and style can be fixed for a screen too, or left to
+the screen's own buttons. Music on a screen nobody touches needs its browser started with
+<code>--autoplay-policy=no-user-gesture-required</code>.
+<code>&amp;kiosk=1</code> starts a new screen with both off. This page stays at
 <code>/settings</code> whatever a screen shows.</p>
 <h2>Weather</h2>
 <form method=post action=/settings/weather class=add>
@@ -213,12 +229,13 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
     async def screen_settings(
         request: Request, name: str = Form(), remote: str = Form(""), controls: str = Form(""), forget: str = Form("")
     ):
+        form = await request.form()
         if not same_origin(request):
             return JSONResponse({"error": "cross-site form"}, status_code=403)
         if forget:
             feeds.screens.forget(name)
         else:
-            feeds.screens.set(name, remote == "1", controls == "1")
+            feeds.screens.set(name, remote == "1", controls == "1", {k: str(form.get(k, "")) for k in OPTIONS})
         return RedirectResponse("/settings", status_code=303)
 
     @app.get("/api/screen")

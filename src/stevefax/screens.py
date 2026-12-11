@@ -9,13 +9,21 @@ from pathlib import Path
 from typing import Any
 
 NAME = re.compile(r"^[a-z0-9-]{1,30}$")
+#: what else the settings page can fix for a screen; "" (or missing) leaves it to the screen
+OPTIONS: dict[str, tuple[str, ...]] = {
+    "crt": ("on", "off"),
+    "shape": ("4:3", "fill"),
+    "tv": ("on", "off"),
+    "music": ("on", "off"),
+    "style": ("jazz", "bossa", "synth", "ambient", "chip"),
+}
 MAX_SCREENS = 30
 
 
 class Screens:
     def __init__(self, data: Path) -> None:
         self.file = data / "settings.json"
-        self.screens: dict[str, dict[str, bool]] = self._read().get("screens") or {}
+        self.screens: dict[str, dict[str, Any]] = self._read().get("screens") or {}
         self.seen: dict[str, str] = {}  # name -> ISO time, this run only
 
     def _read(self) -> dict[str, Any]:
@@ -26,7 +34,7 @@ class Screens:
         s["screens"] = self.screens
         self.file.write_text(json.dumps(s, indent=1), encoding="utf-8")
 
-    def check_in(self, name: str, kiosk: bool) -> dict[str, bool]:
+    def check_in(self, name: str, kiosk: bool) -> dict[str, Any]:
         """What a screen shows; a new one starts as its address asks (``?kiosk=1``: nothing)."""
         name = name.strip().lower()
         if not NAME.match(name):
@@ -37,9 +45,13 @@ class Screens:
         self.seen[name] = datetime.now(UTC).isoformat()
         return self.screens.get(name, {"remote": not kiosk, "controls": not kiosk})
 
-    def set(self, name: str, remote: bool, controls: bool) -> None:
+    def set(self, name: str, remote: bool, controls: bool, options: dict[str, str] | None = None) -> None:
         if name in self.screens:
-            self.screens[name] = {"remote": remote, "controls": controls}
+            s: dict[str, Any] = {"remote": remote, "controls": controls}
+            for k, allowed in OPTIONS.items():
+                if (v := (options or {}).get(k, "")) in allowed:
+                    s[k] = v
+            self.screens[name] = s
             self._save()
 
     def forget(self, name: str) -> None:

@@ -254,3 +254,17 @@ def test_screens_switched_from_settings(tmp_path: Path) -> None:
         assert c.get("/api/screen?name=flipboard&kiosk=1").json() == {"remote": True, "controls": False}
         c.post("/settings/screen", data={"name": "flipboard", "forget": "1"})
         assert "flipboard" not in c.app.state.feeds.screens.screens
+
+
+def test_screen_options_fixed_from_settings(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from stevefax.app import create_app
+
+    with TestClient(create_app(tmp_path, start_loop=False)) as c:
+        c.get("/api/screen?name=flipboard&kiosk=1")
+        c.post("/settings/screen", data={"name": "flipboard", "crt": "on", "shape": "fill", "style": "synth",
+                                         "tv": "", "music": "loud"})  # fmt: skip
+        s = c.get("/api/screen?name=flipboard").json()
+        assert s == {"remote": False, "controls": False, "crt": "on", "shape": "fill", "style": "synth"}
+        assert "<option selected>synth</option>" in c.get("/settings").text
