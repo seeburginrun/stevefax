@@ -41,7 +41,7 @@ it starts on the first one if it was on last time.
 ## Fastext Quiz
 
 Page 700 is a quiz. Press red to start a round of 10 questions. Each has four answers, one on
-each coloured key: press the key (or R, G, Y, C, or A to D), or click the answer. You see
+each coloured key: press the key (or R, G, Y, C), or click the answer. You see
 straight away whether you were right, and your score at the end. Number keys still go to
 other pages.
 

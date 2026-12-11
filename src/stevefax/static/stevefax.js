@@ -150,7 +150,7 @@
     ["r", "g", "y", "c"].forEach(function (col, i) {
       var f = fast[i];
       if (q) {
-        var label = q.phase === "ask" ? ["A", "B", "C", "D"][i] : q.phase === "end" ? ["Again", "", "", "Index"][i] : "Next";
+        var label = q.phase === "ask" ? NAMES[i] : q.phase === "end" ? ["Again", "", "", "Index"][i] : "Next";
         var el = span(pad(" " + label, 10), col, "k");
         el.dataset.fast = i; el.style.cursor = "pointer"; row.append(el);
       } else row.append(f ? span(pad(" " + f[0], 10), col, "k", f[1]) : span(pad("", 10)));
@@ -271,9 +271,6 @@
       return true;
     }
     var map = { r: 0, g: 1, y: 2, c: 3, F1: 0, F2: 1, F3: 2, F4: 3 };
-    if (state.data && state.data.quiz && state.quiz && state.quiz.phase !== "intro" && state.quiz.phase !== "end" && /^[a-d]$/.test(k)) {
-      quizKey("abcd".indexOf(k)); return true;
-    }
     if (k in map) { if (state.data && state.data.quiz) quizKey(map[k]); else fastext(map[k]); return true; }
     if (k === "ArrowRight" || k === "PageDown" || k === "+") { load(state.page, 1); return true; }
     if (k === "ArrowLeft" || k === "PageUp" || k === "-") { load(state.page, -1); return true; }
