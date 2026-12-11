@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "src/stevefax/static/index.html"
+        ],
+        "createdAt": "2026-12-11T21:50:15.281Z",
+        "reason": "Claude decided: the glow is the CRT phosphor effect the user asked for ('and a crt filter'); it only applies when CRT is switched on"
+      }
+    ]
+  }
+}
