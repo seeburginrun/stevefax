@@ -1,5 +1,5 @@
-"""Write a data folder of made-up vapourware news and a made-up TV channel, for screenshots that
-show no real news, listings, places or devices.
+"""Write a data folder of made-up news about long-promised things and two made-up TV channels,
+for screenshots that show no real news, listings, places or devices.
 
     uv run python scripts/demo_data.py demo
     STEVEFAX_DATA=demo uv run stevefax
@@ -19,39 +19,38 @@ NEWS = [
      "The studio confirmed the game exists, then declined to confirm that it exists."),
     ("Fusion power still 20 years away, for 70th year running",
      "Scientists say the breakthrough is close, as they have said every year since 1955."),
+    ("Flying cars cleared for take-off, pending flying", "Regulators say the cars only need to leave the ground."),
+    ("Paperless office expected by Friday, printer disagrees", "Staff were asked to print the announcement."),
+    ("Hyperloop opens first metre of track", "Passengers praised the journey as short."),
+    ("Moon base 'ready by 2030', for sixth decade running", "Planners say the car park is nearly finished."),
     ("Year of the Linux desktop declared, again",
      "Supporters say this time is different. A spokesperson was unable to find the printer driver."),
-    ("Duke Nukem Forever 2 enters development, due 2041", "Fans are urged not to hold their breath, or anything else."),
-    ("Star Citizen reaches beta, developers 'cautiously surprised'",
-     "The roadmap now includes a roadmap for the roadmap."),
-    ("Elder Scrolls VI trailer shows the same mountain again", "Viewers counted 14 new rocks and one cloud."),
-    ("Hyperloop opens first metre of track", "Passengers praised the journey as short."),
     ("Jetpacks for commuters delayed until next decade", "Makers blame the weather, the law and gravity."),
-    ("Team Fortress 3 spotted in a dream", "The dream has since been patched."),
-    ("Flying cars cleared for take-off, pending flying", "Regulators say the cars only need to leave the ground."),
+    ("Smart home finally understands the light switch", "Owners report the switch still works better."),
+    ("Teleporter trial paused after test sandwich goes missing", "Scientists say the sandwich is probably fine."),
 ]  # fmt: skip
 WORLD = [
-    ("Portal 3 rumoured by man who saw a cake", "The cake was not available for comment."),
-    ("Beyond Good & Evil 2 enters its third decade", "The team say it is coming along nicely."),
-    ("Hoverboards finally hover, briefly", "Tests ended in a hedge."),
+    ("Space elevator granted planning permission for ground floor", "Upper floors are subject to a further survey."),
+    ("Robot butlers to arrive with next year's hoverboards", "Both are expected on the same lorry."),
+    ("Four-hour working week promised by 1970 now due 'shortly'", "Economists blame the meetings about it."),
 ]
 SPORT = [
     ("Robot referee promised for next season", "The robot asked for more time to study the offside rule."),
-    ("Esports league to play Half-Life 3 when it ships", "Fixtures are pencilled in for no earlier than ever."),
+    ("Jetpack racing league postpones its first season", "Organisers are still looking for a jetpack."),
 ]
 TECH = [
     ("Full self-driving 'two weeks away', says company", "The company has said this every two weeks since 2016."),
     ("Smart fridge orders milk from 1987", "The delivery is running late."),
-    ("Floppy disk sales up 0.01 per cent", "Analysts call it a renaissance."),
+    ("Duke Nukem Forever 2 enters development, due 2041", "Fans are urged not to hold their breath, or anything else."),
 ]
 FEEDS = [("News", 101, NEWS), ("World", 140, WORLD), ("Sport", 301, SPORT), ("Technology", 501, TECH)]
-VAPOUR_ONE = [
+FAKE_ONE = [
     "Half-Life 3: The Making Of (Part 1 of 3)", "Tomorrow's World: Jetpacks", "Fusion Power Hour",
-    "Grand Designs: The Hyperloop Station", "News and Weather", "Star Citizen Live: Beta Night",
-    "The Year of the Linux Desktop", "Flying Cars Uncovered", "Duke Nukem Forever: Still Waiting",
+    "Grand Designs: The Hyperloop Station", "News and Weather", "Moon Base Live",
+    "The Paperless Office", "Flying Cars Uncovered", "Teleporters: What Went Wrong",
     "Late Film: The Vapourware Strikes Back", "Teletext Classics", "Closedown",
 ]  # fmt: skip
-VAPOUR_TWO = ["Quiz Night: Vapourware Special", "Gardening with Robots", "Old Teletext Pages", "News"] * 3
+FAKE_TWO = ["Quiz Night: Vapourware Special", "Gardening with Robots", "Old Teletext Pages", "News"] * 3
 
 
 def address(name: str) -> str:
@@ -83,11 +82,11 @@ def write(folder: Path) -> None:
     }
     start = now.replace(minute=0) - timedelta(minutes=30)  # the first show is on now
     guide = {
-        "channels": {"Vapour One": schedule(VAPOUR_ONE, start), "Vapour Two": schedule(VAPOUR_TWO, start)},
-        "names": ["Vapour One", "Vapour Two"],
+        "channels": {"Fake One": schedule(FAKE_ONE, start), "Fake Two": schedule(FAKE_TWO, start)},
+        "names": ["Fake One", "Fake Two"],
         "fetched": now.isoformat(),  # fresh, so stevefax doesn't fetch the real guide for 3 hours
     }
-    settings = {"tv": {"country": "GB", "channels": ["Vapour One", "Vapour Two"]}}
+    settings = {"tv": {"country": "GB", "channels": ["Fake One", "Fake Two"]}}
     for name, data in (("feeds.json", feeds), ("cache.json", cache), ("tv.json", guide), ("settings.json", settings)):
         (folder / name).write_text(json.dumps(data, indent=1), encoding="utf-8")
 

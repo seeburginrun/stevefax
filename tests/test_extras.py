@@ -294,4 +294,4 @@ def test_demo_data_makes_fake_pages(tmp_path: Path) -> None:
     demo.write(tmp_path)
     pages = Pages(Feeds(tmp_path))
     text = json.dumps(pages.page(100))
-    assert "Half-Life 3" in text and 601 in pages.numbers() and "VAPOUR ONE" in json.dumps(pages.page(601))
+    assert "Half-Life 3" in text and 601 in pages.numbers() and "FAKE ONE" in json.dumps(pages.page(601))
