@@ -1,5 +1,9 @@
 # stevefax
 
+> [!NOTE]
+> stevefax is a flippant hobby project, named after a friend's nickname from 20 years ago. It was
+> built with the help of AI (Claude, by Anthropic). Don't use it in production.
+
 stevefax turns your RSS feeds into teletext pages, like the TV text services of the 1980s and
 90s. Each feed gets a block of page numbers: its headlines on the first page, then one page per
 story. Page 100 shows the stevefax logo with Steve, a white karate figure, kicking in
