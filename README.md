@@ -6,8 +6,7 @@
 
 stevefax turns your RSS feeds into teletext pages, like the TV text services of the 1980s and
 90s. Each feed gets a block of page numbers: its headlines on the first page, then one page per
-story. Page 100 shows the stevefax logo with Steve, a white karate figure, kicking in
-from the left.
+story.
 
 ![The index on page 100](docs/page-100.png)
 
@@ -290,14 +289,6 @@ stevefax is free software under the [GNU Affero General Public License 3.0](LICE
 version. You can use, change and share it, including your changes, as long as you share them under
 the same licence. That includes running a changed copy as a website for other people: they must be
 able to get its source code.
-
-As an additional term under section 7(b), keep this credit in any copy or changed version, in the
-README and on the settings page: "Based on stevefax by seeburginrun
-(https://github.com/seeburginrun/stevefax)".
-
-The licence doesn't cover the name stevefax or Steve's icon. If you publish a changed version,
-give it your own name and icon, so nobody mistakes it for this one. Steve is instantly good at
-karate and would like to keep his face.
 
 ## Credits
 
