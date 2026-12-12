@@ -237,10 +237,13 @@ flowchart TB
   subgraph should ["Should have"]
     direction LR
     https["HTTPS, and the remote floating on top"] --> daily["Everyday pages: pop charts and horoscopes"]
+    daily --> jelly["Jellyfin on Now Playing"] --> switches["An on/off switch for every page"]
   end
   subgraph could ["Could have"]
     direction LR
-    games["A games page: Digitiser-style, or a games site's feed"] --> keep["Newsflash kept across restarts"]
+    games["A games page: Digitiser-style, or a games site's feed"] --> mine["Your own music charts, from Last.fm"]
+    mine --> recipes["Recipe pages, from Mealie"] --> speed["Broadband page, from Speedtest Tracker"]
+    speed --> ads["Ad blocking page, from AdGuard Home or Pi-hole"] --> keep["Newsflash kept across restarts"]
   end
   done --> must --> should --> could
 ```
@@ -248,13 +251,22 @@ flowchart TB
 The roadmap uses MoSCoW priorities. Must have: stevefax isn't safe to share without it. Should have:
 it adds a lot. Could have: it's fun if there's time.
 
+Every page and integration is optional. Each one, new or existing, gets a switch on `/settings`,
+and a page that's off disappears from the index, the Fastext keys and TV mode.
+
 | Priority | Planned | Why |
 |---|---|---|
 | Must | Sign-in for `/settings` | Anyone who can open stevefax can change every setting |
 | Must | Hide the newsflash token | `/settings` shows it to anyone, which undoes the token on `POST /api/flash` |
 | Should | HTTPS | Encrypts tokens on the network, and lets Edge and Chrome float the remote above everything |
 | Should | Everyday pages | The pages people checked every morning: the pop charts and horoscopes, beside the news and TV listings stevefax already has |
+| Should | Jellyfin | Page 850 shows what's playing on Jellyfin as well as Plex, with the same block-graphic posters. Jellyfin's API gives the streams and their pictures much as Plex's does |
+| Should | An on/off switch for every page | Weather, TV, Home Assistant and Plex turn off when you leave their setting empty, but the quiz can't be turned off and the index lists Weather even with no town set. One Pages section on `/settings` would switch each page on or off |
 | Could | A games page | Either in the spirit of Channel 4's Digitiser, with reviews, surreal humour and recurring characters of stevefax's own (Digitiser and its characters belong to their creators), or headlines from a current games site's RSS feed, each linking to the full story |
+| Could | Your own music charts | A top 10 of the songs and artists you played most this week, like the pop charts but yours. stevefax reads them from your Last.fm scrobbles, with a free Last.fm API key and your username. Navidrome scrobbles to Last.fm itself, and Apple Music can through a scrobbling app, so one source covers both. ListenBrainz could be a second source for people who prefer it |
+| Could | Recipe pages | Tonight's meal from your Mealie meal plan, with the ingredients and method over a few subpages, as teletext's food pages did. Mealie has an API that takes a token |
+| Could | Broadband page | Your latest download, upload and ping from Speedtest Tracker, and the week's speeds as block-graphic bars, like an engineering page |
+| Could | Ad blocking page | Today's queries, the share blocked and the most-blocked sites, from AdGuard Home or Pi-hole. The most-blocked list hints at what people on the network browse, so the page should be easy to turn off |
 | Could | Keep the newsflash across restarts | A restart clears a flash that is still showing, which rarely matters |
 
 The roadmap puts security work first. For what stevefax protects now, see
