@@ -1,4 +1,5 @@
-"""Plex for page 850: what's playing now, each with its poster in block graphics.
+"""Plex for page 850: what's playing now, each with its poster in block graphics. Jellyfin
+(``jellyfin.py``) reuses this class with its own API calls.
 
 The server address and token are kept in ``settings.json`` in the data folder, never in the
 code; the token stays on the server. Sessions are read from ``/status/sessions`` every 15
@@ -76,9 +77,11 @@ def parse(m: dict[str, Any]) -> Playing:
 
 
 class Plex:
+    KEY, LABEL, EXAMPLE = "plex", "Plex", "https://192-168-1-20.<id>.plex.direct:32400"
+
     def __init__(self, data: Path) -> None:
         self.file = data / "settings.json"
-        p = self._read().get("plex") or {}
+        p = self._read().get(self.KEY) or {}
         self.url: str = p.get("url", "")
         self.token: str = p.get("token", "")
         self.announce: bool = p.get("announce", True)
@@ -102,40 +105,46 @@ class Plex:
         url = url.strip().rstrip("/")
         u = urlsplit(url)
         if url and (u.scheme not in ("http", "https") or not u.netloc):
-            return (
-                "The Plex address starts with http:// or https://, such as https://192-168-1-20.<id>.plex.direct:32400."
-            )
+            return f"The {self.LABEL} address starts with http:// or https://, such as {self.EXAMPLE}."
         self.url, self.announce = url, announce
         self.token = token.strip() or self.token
         if not url:
             self.token, self.playing = "", []  # turning it off forgets the token
-        settings.update(self.file, plex={"url": self.url, "token": self.token, "announce": self.announce})
+        settings.update(self.file, **{self.KEY: {"url": self.url, "token": self.token, "announce": self.announce}})
         return None
+
+    def headers(self) -> dict[str, str]:
+        return {"X-Plex-Token": self.token, "Accept": "application/json"}
+
+    async def sessions(self, client: httpx.AsyncClient) -> list[Playing]:
+        r = await client.get(f"{self.url}/status/sessions", headers=self.headers())
+        r.raise_for_status()
+        return [parse(m) for m in r.json()["MediaContainer"].get("Metadata") or []]
+
+    def poster_request(self, thumb: str) -> tuple[str, dict[str, Any]]:
+        """The address and query for a small poster, through Plex's own image resizer."""
+        return f"{self.url}/photo/:/transcode", {"url": thumb, "width": 112, "height": 168, "minSize": 1, "upscale": 1}
 
     async def refresh(self, client: httpx.AsyncClient) -> None:
         if not self.on:
             return
-        h = {"X-Plex-Token": self.token, "Accept": "application/json"}
         try:
-            r = await client.get(f"{self.url}/status/sessions", headers=h)
-            r.raise_for_status()
-            items = r.json()["MediaContainer"].get("Metadata") or []
-            playing = [parse(m) for m in items]
+            playing = await self.sessions(client)
         except httpx.HTTPStatusError as e:
             code = e.response.status_code
-            self.error = "Plex refused the token (401)" if code == 401 else f"HTTP {code}"
-            log.warning("plex: %s", self.error)
+            self.error = f"{self.LABEL} refused the token (401)" if code == 401 else f"HTTP {code}"
+            log.warning("%s: %s", self.KEY, self.error)
             return
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
             self.error = type(e).__name__
-            if "CERTIFICATE" in str(e) or isinstance(e, httpx.RemoteProtocolError):
+            if self.KEY == "plex" and ("CERTIFICATE" in str(e) or isinstance(e, httpx.RemoteProtocolError)):
                 # Plex set to require secure connections: its certificate only covers *.plex.direct
                 self.error += ". Use Plex's plex.direct address, such as https://192-168-1-20.<id>.plex.direct:32400"
-            log.warning("plex: %s", self.error)
+            log.warning("%s: %s", self.KEY, self.error)
             return
         for p in playing:
             if p.thumb and p.thumb not in self.posters:
-                if art := await self.poster(client, p.thumb, h):
+                if art := await self.poster(client, p.thumb):
                     self.posters[p.thumb] = art
         keep = {p.thumb for p in playing}
         while len(self.posters) > KEEP_POSTERS and (old := next((k for k in self.posters if k not in keep), None)):
@@ -148,16 +157,16 @@ class Plex:
         self.seen = keys
         self.playing, self.error = playing, ""
 
-    async def poster(self, client: httpx.AsyncClient, thumb: str, h: dict[str, str]) -> list[list[dict[str, str]]]:
-        """The poster as block graphics, or [] when Plex can't give it."""
-        params = {"url": thumb, "width": 112, "height": 168, "minSize": 1, "upscale": 1}
+    async def poster(self, client: httpx.AsyncClient, thumb: str) -> list[list[dict[str, str]]]:
+        """The poster as block graphics, or [] when the server can't give it."""
+        url, params = self.poster_request(thumb)
         try:
-            r = await client.get(f"{self.url}/photo/:/transcode", params=params, headers=h)
+            r = await client.get(url, params=params, headers=self.headers())
             r.raise_for_status()
             with Image.open(BytesIO(r.content)) as img:
                 return picture(img, *POSTER)
         except (httpx.HTTPError, OSError, ValueError) as e:
-            log.warning("plex poster: %s", type(e).__name__)
+            log.warning("%s poster: %s", self.KEY, type(e).__name__)
             return []
 
     async def loop(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
@@ -166,5 +175,5 @@ class Plex:
                 try:
                     await self.refresh(client)
                 except Exception:
-                    log.exception("plex refresh failed")
+                    log.exception("%s refresh failed", self.KEY)
                 await asyncio.sleep(EVERY_S)

@@ -177,9 +177,14 @@ def test_flash_api(tmp_path: Path) -> None:
         assert c.post("/api/flash", json={"title": "Door", "text": "Someone's here"}, headers=auth).status_code == 200
         f = c.get("/api/flash").json()
         assert f["title"] == "Door" and f["text"] == "Someone's here" and "until" not in f
+        assert token not in c.get("/settings").text  # the page never shows it
+        # a flash still showing comes back after a restart
+        with TestClient(create_app(tmp_path, start_loop=False)) as c2:
+            assert c2.get("/api/flash").json()["text"] == "Someone's here"
         assert c.post("/api/flash", json={"text": ""}, headers=auth).status_code == 200
         assert c.get("/api/flash").json() == {}
-        assert token in c.get("/settings").text
+    with TestClient(create_app(tmp_path, start_loop=False)) as c:
+        assert c.get("/api/flash").json() == {}  # a cleared flash stays cleared
 
 
 def test_picture_to_block_graphics() -> None:
@@ -247,12 +252,24 @@ def test_screens_switched_from_settings(tmp_path: Path) -> None:
     from stevefax.app import create_app
 
     with TestClient(create_app(tmp_path, start_loop=False)) as c:
-        assert c.get("/api/screen?name=kitchen&kiosk=1").json() == {"remote": False, "controls": False}
-        assert c.get("/api/screen").json() == {"remote": True, "controls": True}
-        assert c.get("/api/screen?name=Bad%20Name!").json() == {"remote": True, "controls": True}  # as default
+        assert c.get("/api/screen?name=kitchen&kiosk=1").json() == {
+            "remote": False,
+            "controls": False,
+            "brand": "stevefax",
+        }
+        assert c.get("/api/screen").json() == {"remote": True, "controls": True, "brand": "stevefax"}
+        assert c.get("/api/screen?name=Bad%20Name!").json() == {
+            "remote": True,
+            "controls": True,
+            "brand": "stevefax",
+        }  # as default
         assert "kitchen" in c.get("/settings").text
         c.post("/settings/screen", data={"name": "kitchen", "remote": "1"})
-        assert c.get("/api/screen?name=kitchen&kiosk=1").json() == {"remote": True, "controls": False}
+        assert c.get("/api/screen?name=kitchen&kiosk=1").json() == {
+            "remote": True,
+            "controls": False,
+            "brand": "stevefax",
+        }
         c.post("/settings/screen", data={"name": "kitchen", "forget": "1"})
         assert "kitchen" not in c.app.state.feeds.screens.screens
 
@@ -267,7 +284,14 @@ def test_screen_options_fixed_from_settings(tmp_path: Path) -> None:
         c.post("/settings/screen", data={"name": "kitchen", "crt": "on", "shape": "fill", "style": "synth",
                                          "tv": "", "music": "loud"})  # fmt: skip
         s = c.get("/api/screen?name=kitchen").json()
-        assert s == {"remote": False, "controls": False, "crt": "on", "shape": "fill", "style": "synth"}
+        assert s == {
+            "remote": False,
+            "controls": False,
+            "crt": "on",
+            "shape": "fill",
+            "style": "synth",
+            "brand": "stevefax",
+        }
         assert "<option selected>synth</option>" in c.get("/settings").text
 
 
@@ -343,3 +367,139 @@ def test_page_switches(tmp_path: Path) -> None:
     asyncio.run(go())
     assert calls == []  # Home Assistant isn't asked while its page is off
     assert Feeds(tmp_path).switches == {"weather": True, "tv": False, "quiz": False, "home": False, "now": True}
+
+
+JELLYFIN_SESSION = {
+    "Id": "s1", "UserName": "Sam", "DeviceName": "Living Room",
+    "PlayState": {"PositionTicks": 600_000_000, "IsPaused": False},
+    "NowPlayingItem": {"Name": "Sleepytime", "Id": "ep1", "Type": "Episode", "SeriesName": "Bluey",
+                       "SeriesId": "show1", "ParentIndexNumber": 2, "IndexNumber": 5, "RunTimeTicks": 4_200_000_000},
+}  # fmt: skip
+
+
+def test_jellyfin_now_playing_beside_plex(tmp_path: Path) -> None:
+    import asyncio
+    import io
+
+    from PIL import Image
+
+    sessions: list[dict] = [{"Id": "idle", "UserName": "Kim"}]  # a session with nothing playing is skipped
+    buf = io.BytesIO()
+    Image.new("RGB", (112, 168), (0, 255, 255)).save(buf, "JPEG")
+    asked: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.headers["authorization"] == 'MediaBrowser Token="key"'
+        asked.append(req.url.path)
+        if req.url.path == "/Sessions":
+            return httpx.Response(200, json=sessions)
+        return httpx.Response(200, content=buf.getvalue(), headers={"content-type": "image/jpeg"})
+
+    feeds = Feeds(tmp_path, transport=httpx.MockTransport(handler))
+    assert feeds.jellyfin.configure("jellyfin:8096", "key") is not None  # no http://
+    assert feeds.jellyfin.configure("http://jellyfin:8096/", "key") is None
+
+    async def go() -> None:
+        async with httpx.AsyncClient(transport=feeds.transport) as c:
+            await feeds.jellyfin.refresh(c)
+
+    asyncio.run(go())
+    assert "Nothing is playing on Jellyfin" in json.dumps(Pages(feeds).page(850))
+    sessions.append(JELLYFIN_SESSION)
+    asyncio.run(go())
+    assert feeds.flash["text"] == "Sam is watching Bluey S02 E05: Sleepytime"
+    assert "/Items/show1/Images/Primary" in asked  # the show's poster, not the episode's
+    page = Pages(feeds).page(850)
+    assert page is not None
+    lines = ["".join(c["t"] for c in r["cells"]) for r in page["subpages"][0]]
+    assert "Sleepytime" in lines[2] and "Bluey" in lines[3] and "S02 E05" in lines[4]
+    assert page["subpages"][0][2]["cells"][1] == {"t": " " * 14, "fg": "c", "bg": "c"}  # a cyan poster
+    assert lines[-1].startswith(" 1:00 / 7:00")
+    assert 850 in Pages(feeds).tour()
+    feeds.set_switches({"now": False})
+    assert not feeds.jellyfin.on and not feeds.plex.on
+
+
+def test_name_and_icon(tmp_path: Path) -> None:
+    import io
+
+    from fastapi.testclient import TestClient
+    from PIL import Image
+
+    from stevefax.app import create_app
+
+    png = io.BytesIO()
+    Image.new("RGB", (64, 64), (255, 0, 0)).save(png, "PNG")
+    with TestClient(create_app(tmp_path, start_loop=False)) as c:
+        assert "<title>stevefax</title>" in c.get("/").text
+        assert (
+            "error="
+            in c.post("/settings/name", data={"name": "Way too long a name"}, follow_redirects=False).headers[
+                "location"
+            ]
+        )
+        assert c.post("/settings/name", data={"name": "  Burgin   Text "}).status_code == 200
+        assert "<title>Burgin Text</title>" in c.get("/").text
+        assert c.get("/api/screen").json()["brand"] == "Burgin Text"
+        logo = c.get("/api/page/100").json()["subpages"][0][:3]
+        assert all(sum(len(cell["t"]) for cell in r["cells"]) == 40 for r in logo)
+        bad = c.post("/settings/icon", files={"icon": ("x.png", b"not a picture", "image/png")}, follow_redirects=False)
+        assert "error=" in bad.headers["location"]
+        assert c.post("/settings/icon", files={"icon": ("red.png", png.getvalue(), "image/png")}).status_code == 200
+        assert 'href="/icon.png?v=' in c.get("/").text and 'href="/icon.png?v=' in c.get("/settings").text
+        assert Image.open(io.BytesIO(c.get("/icon.png").content)).size == (180, 180)
+        logo = c.get("/api/page/100").json()["subpages"][0][:3]
+        assert logo[0]["cells"][1]["bg"] == "r"  # the red picture, where Steve was
+        assert all(sum(len(cell["t"]) for cell in r["cells"]) == 40 for r in logo)
+        assert c.post("/settings/icon/clear").status_code == 200
+        assert "/static/favicon.svg" in c.get("/").text
+        assert c.post("/settings/name", data={"name": ""}).status_code == 200  # empty: back to stevefax
+        assert "<title>stevefax</title>" in c.get("/").text
+
+
+def test_sign_in_for_settings(tmp_path: Path, monkeypatch) -> None:
+    import sys
+
+    from fastapi.testclient import TestClient
+
+    from stevefax import app as app_module
+    from stevefax.app import create_app
+
+    with TestClient(create_app(tmp_path, start_loop=False)) as c:
+        token = c.app.state.feeds.home.flash_token
+        page = c.get("/settings").text  # open until a password is set, and the token stays hidden
+        assert "No sign-in" in page and token not in page
+        bad = c.post("/settings/password", data={"new": "short", "repeat": "short"}, follow_redirects=False)
+        assert "error=" in bad.headers["location"]
+        bad = c.post(
+            "/settings/password", data={"new": "correct horse", "repeat": "other horse"}, follow_redirects=False
+        )
+        assert "error=" in bad.headers["location"]
+        on = c.post("/settings/password", data={"new": "correct horse", "repeat": "correct horse"})
+        assert on.status_code == 200 and token in on.text  # this browser stays signed in and sees the token
+        assert "stevefax_session=" in on.request.headers["cookie"]
+        with TestClient(create_app(tmp_path, start_loop=False)) as other:
+            assert other.get("/settings", follow_redirects=False).headers["location"] == "/signin"
+            assert other.post("/settings/name", data={"name": "Hacked"}).status_code == 401
+            other.cookies.set("stevefax_session", "9999999999.forged")
+            assert other.get("/settings", follow_redirects=False).status_code == 303
+            assert other.get("/").status_code == 200 and other.get("/api/page/100").status_code == 200  # pages open
+            assert other.post("/signin", data={"password": "wrong"}).status_code == 401
+            assert other.post("/signin", data={"password": "correct horse"}).status_code == 200
+            assert token in other.get("/settings").text
+            for _ in range(5):
+                other.post("/signin", data={"password": "wrong"})
+            assert "Too many" in other.post("/signin", data={"password": "correct horse"}).text
+        # a new password signs out every other browser; this one stays in
+        c.post(
+            "/settings/password", data={"current": "correct horse", "new": "battery staple", "repeat": "battery staple"}
+        )
+        assert c.get("/settings").status_code == 200
+        assert c.post("/settings/signout").status_code == 200
+        assert c.get("/settings", follow_redirects=False).status_code == 303
+    # reset-password in the container turns sign-in off
+    monkeypatch.setenv("STEVEFAX_DATA", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["stevefax", "reset-password"])
+    app_module.main()
+    with TestClient(create_app(tmp_path, start_loop=False)) as c:
+        assert "No sign-in" in c.get("/settings").text

@@ -2,16 +2,18 @@
 
 ## What stevefax protects, and what it doesn't
 
-stevefax has no password or sign-in. Run it on your own home network only, and don't open it
-to the internet. Anyone who can open it can:
+Run stevefax on your own home network only, and don't open it to the internet.
 
-- read every page and use the remote
-- change every setting on `/settings`, including the feeds, Home Assistant and Plex
-- read the newsflash token that `POST /api/flash` asks for
+- Anyone who can open stevefax can read every page and use the remote.
+- Until you turn on sign-in, anyone who can open stevefax can also change every setting on
+  `/settings`, including the feeds, Home Assistant, Plex and Jellyfin.
+- stevefax sends the sign-in password over plain HTTP, so anyone who can watch your network
+  traffic can read it.
+- After 5 wrong passwords in a minute, sign-in pauses for everyone, so someone on your network
+  can keep you out of `/settings` for a while.
 
-stevefax keeps the Home Assistant and Plex tokens in `settings.json` on the server and never sends
-them to the browser. It serves plain HTTP. HTTPS and sign-in are on the
-[roadmap](README.md#roadmap).
+stevefax keeps the Home Assistant, Plex, Jellyfin and newsflash tokens in `settings.json` on the server. The settings page shows the newsflash token only to a signed-in browser, and
+never shows the others. HTTPS is on the [roadmap](README.md#roadmap).
 
 Please don't report these known gaps as vulnerabilities.
 

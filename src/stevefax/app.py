@@ -12,10 +12,12 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import httpx
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from stevefax.auth import COOKIE, SESSION_S, Auth
+from stevefax.brand import MAX_UPLOAD
 from stevefax.feeds import SWITCHES, Feeds
 from stevefax.pages import INDEX, Pages, when
 from stevefax.screens import OPTIONS
@@ -26,11 +28,14 @@ STATIC = Path(__file__).parent / "static"
 def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = None) -> FastAPI:
     feeds = feeds or Feeds(data)
     pages = Pages(feeds)
+    auth = Auth(data)
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        loops = [feeds.loop(), feeds.home.loop(feeds.transport), feeds.plex.loop(feeds.transport)] if start_loop else []
-        tasks = [asyncio.create_task(c) for c in loops]
+        tasks = []
+        if start_loop:
+            loops = [feeds.loop(), *(x.loop(feeds.transport) for x in (feeds.home, feeds.plex, feeds.jellyfin))]
+            tasks = [asyncio.create_task(c) for c in loops]
         yield
         for task in tasks:
             task.cancel()
@@ -44,9 +49,91 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
         origin = request.headers.get("origin") or request.headers.get("referer") or ""
         return not origin or urlsplit(origin).netloc == request.headers.get("host")
 
-    @app.get("/")
-    async def screen() -> FileResponse:
-        return FileResponse(STATIC / "index.html")
+    def with_brand(page: str) -> str:
+        """A page with the household's name in its title and its own picture as the tab icon."""
+        page = page.replace("<title>stevefax", f"<title>{html.escape(feeds.brand.name)}")
+        if feeds.brand.has_icon:
+            v = int(feeds.brand.icon_file.stat().st_mtime)  # a new picture gets a new address, past caches
+            page = page.replace('"/static/favicon.svg" type="image/svg+xml"', f'"/icon.png?v={v}" type="image/png"')
+            page = page.replace('"/static/icon.png"', f'"/icon.png?v={v}"')
+        return page
+
+    @app.middleware("http")
+    async def sign_in_first(request: Request, call_next):  # type: ignore[no-untyped-def]
+        """With sign-in on, /settings and everything under it needs a signed-in browser."""
+        path = request.url.path
+        if (path == "/settings" or path.startswith("/settings/")) and auth.on:
+            if not auth.valid(request.cookies.get(COOKIE, "")):
+                if request.method == "GET":
+                    return RedirectResponse("/signin", status_code=303)
+                return JSONResponse({"error": "sign in first"}, status_code=401)
+        return await call_next(request)
+
+    def signin_page(error: str = "") -> str:
+        err = f"<p class=err role=alert>{html.escape(error)}</p>" if error else ""
+        return with_brand(f"""<!doctype html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width, initial-scale=1"><title>stevefax sign-in</title>
+<link rel=icon href="/static/favicon.svg" type="image/svg+xml">
+<link rel=stylesheet href=/static/settings.css></head><body><div class="wrap one">
+<header><h1>Sign in to {html.escape(feeds.brand.name)} settings</h1><p><a href=/>Back to the pages</a></p>{err}</header>
+<main><section><form method=post action=/signin class=add>
+<label>Password <input name=password type=password autocomplete=current-password required autofocus></label>
+<button>Sign in</button></form>
+<p class=hint>Forgotten it? On the server, run
+<code>docker exec stevefax stevefax reset-password</code> to turn sign-in off, then set a new one.</p>
+</section></main></div></body></html>""")
+
+    @app.get("/signin", response_class=HTMLResponse)
+    async def signin_form() -> str:
+        return signin_page()
+
+    @app.post("/signin")
+    async def signin(request: Request, password: str = Form("")):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if not auth.on:
+            return RedirectResponse("/settings", status_code=303)
+        if err := auth.check(password):
+            return HTMLResponse(signin_page(err), status_code=401)
+        return signed_in(RedirectResponse("/settings", status_code=303), request)
+
+    def signed_in(response: RedirectResponse, request: Request) -> RedirectResponse:
+        response.set_cookie(COOKIE, auth.session(), max_age=SESSION_S, httponly=True, samesite="strict",
+                            secure=request.url.scheme == "https")  # fmt: skip
+        return response
+
+    @app.post("/settings/signout")
+    async def signout(request: Request):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        response = RedirectResponse("/", status_code=303)
+        response.delete_cookie(COOKIE)
+        return response
+
+    @app.post("/settings/password")
+    async def password_settings(
+        request: Request, current: str = Form(""), new: str = Form(""), repeat: str = Form(""), off: str = Form("")
+    ):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if auth.on and (err := auth.check(current)):
+            return RedirectResponse(f"/settings?error={quote(err)}#sign-in", status_code=303)
+        if off:
+            auth.clear()
+            return RedirectResponse("/settings#sign-in", status_code=303)
+        if err := auth.set_password(new, repeat):
+            return RedirectResponse(f"/settings?error={quote(err)}#sign-in", status_code=303)
+        return signed_in(RedirectResponse("/settings#sign-in", status_code=303), request)  # this browser stays in
+
+    @app.get("/", response_class=HTMLResponse)
+    async def screen() -> str:
+        return with_brand((STATIC / "index.html").read_text(encoding="utf-8"))
+
+    @app.get("/icon.png")
+    async def icon() -> FileResponse:
+        if feeds.brand.has_icon:
+            return FileResponse(feeds.brand.icon_file, media_type="image/png")
+        return FileResponse(STATIC / "icon.png", media_type="image/png")
 
     @app.get("/api/page/{n}")
     async def page(n: int, step: int = 0) -> JSONResponse:
@@ -105,22 +192,71 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
             for k in SWITCHES
         )
         host = html.escape(request.headers.get("host", "stevefax:8750"))
-        return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
+        back_to_steve = "<form method=post action=/settings/icon/clear><button>Go back to Steve</button></form>"
+        back_to_steve = back_to_steve if feeds.brand.has_icon else ""
+        if auth.on:
+            warning = """<p class=warn role=note><strong>Signed in.</strong> The pages and the remote stay open
+to anyone on your network; only these settings need the password. stevefax sends it over plain HTTP,
+so keep stevefax on your own network and don't open it to the internet.</p>"""
+            token = f"""<details><summary>Show the token</summary>
+<p><code>{html.escape(feeds.home.flash_token)}</code></p></details>"""
+            sign_in = """<form method=post action=/settings/password class=add>
+<label>Current password <input name=current type=password autocomplete=current-password required></label>
+<label>New password <input name=new type=password autocomplete=new-password minlength=8 required></label>
+<label>New password again <input name=repeat type=password autocomplete=new-password minlength=8 required></label>
+<button>Change password</button></form>
+<form method=post action=/settings/password class=add>
+<label>Current password <input name=current type=password autocomplete=current-password required></label>
+<button name=off value=1>Turn sign-in off</button></form>
+<form method=post action=/settings/signout><button>Sign out</button></form>
+<p class=hint>Changing the password signs out every other browser. Forgotten it? On the server,
+run <code>docker exec stevefax stevefax reset-password</code> to turn sign-in off.</p>"""
+        else:
+            warning = """<p class=warn role=note><strong>No sign-in.</strong> Anyone who can open stevefax can
+change these settings. Set a password under <a href=#sign-in>Sign-in</a>, keep stevefax on your own
+network and don't open it to the internet.</p>"""
+            token = """<p class=hint>This page shows the token only once sign-in is on. Until then, read it
+on the server running stevefax: <code>docker exec stevefax grep flash_token /data/settings.json</code>.</p>"""
+            sign_in = """<form method=post action=/settings/password class=add>
+<label>Password <input name=new type=password autocomplete=new-password minlength=8 required></label>
+<label>Password again <input name=repeat type=password autocomplete=new-password minlength=8 required></label>
+<button>Turn sign-in on</button></form>
+<p class=hint>One password for these settings, at least 8 characters. The pages and the remote
+stay open without it. stevefax keeps only a scrambled copy (a scrypt hash) in settings.json.</p>"""
+        return with_brand(f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1"><title>stevefax settings</title>
-<meta name=description content="Settings for stevefax: feeds, screens, weather, TV listings, Home Assistant and Plex.">
-<link rel=icon href=/static/favicon.svg type=image/svg+xml>
+<meta name=description content="Settings for stevefax: feeds, screens, weather, TV listings,
+Home Assistant, Plex and Jellyfin.">
+<link rel=icon href="/static/favicon.svg" type="image/svg+xml">
 <link rel=stylesheet href=/static/settings.css></head><body><div class=wrap>
-<header><h1>stevefax settings</h1><p><a href=/>Back to the pages</a></p>
-<p class=hint>stevefax is free software under the AGPL-3.0: get the
+<header><h1>{html.escape(feeds.brand.name)} settings</h1><p><a href=/>Back to the pages</a></p>
+<p class=hint>This runs stevefax, free software under the AGPL-3.0: get the
 <a href=https://github.com/seeburginrun/stevefax>source code</a>.</p>
-<p class=warn role=note><strong>No sign-in.</strong> Anyone who can open stevefax can change these settings and
-read the newsflash token. Keep it on your own network and don't open it to the internet.</p>{err}</header>
+{warning}{err}</header>
 <nav class=toc aria-label="Settings sections"><ul>
-<li><a href=#feeds>Feeds</a></li><li><a href=#pages>Pages</a></li><li><a href=#screens>Screens</a></li>
+<li><a href=#name>Name and icon</a></li><li><a href=#feeds>Feeds</a></li>
+<li><a href=#pages>Pages</a></li><li><a href=#screens>Screens</a></li>
 <li><a href=#weather>Weather</a></li>
 <li><a href=#tv>TV listings</a></li><li><a href=#home-assistant>Home Assistant</a></li>
-<li><a href=#plex>Plex</a></li><li><a href=#newsflash>Newsflash</a></li></ul></nav>
+<li><a href=#plex>Plex</a></li><li><a href=#jellyfin>Jellyfin</a></li>
+<li><a href=#newsflash>Newsflash</a></li><li><a href=#sign-in>Sign-in</a></li></ul></nav>
 <main>
+<section id=name><h2>Name and icon</h2>
+<form method=post action=/settings/name class=add>
+<label>Name <input name=name maxlength=11 value="{html.escape(feeds.brand.name)}" placeholder=stevefax></label>
+<button>Save</button></form>
+<p class=hint>Up to 11 letters, numbers, spaces or hyphens, on the index page's logo and the browser
+tab. Leave it empty for stevefax. <strong>The top row of every page has room for only the first 8
+characters</strong>, so "Burgin Text" shows there as "Burgin T". Screens show a new name within 5 seconds.</p>
+<form method=post action=/settings/icon enctype=multipart/form-data class=add>
+<label>Icon <input name=icon type=file accept=image/png,image/jpeg,image/gif,image/webp></label>
+<button>Upload</button></form>
+{back_to_steve}
+<p class=hint>The icon replaces Steve next to the name and becomes the browser tab icon. <strong>On the
+logo it's only 6 by 3 block-graphic cells (12 by 9 pixels), so a detailed photo turns into coloured
+noise.</strong> Use a simple, bold, square picture: one shape in a few strong colours. The tab icon
+changes when a browser reloads the page.</p>
+</section>
 <section id=feeds><h2>Feeds</h2>
 <table><thead><tr><th>Page</th><th>Name</th><th>Address</th><th>Stories</th><th></th></tr></thead>
 <tbody>{rows}</tbody></table>
@@ -139,7 +275,7 @@ so leave 30 pages between feeds. stevefax fetches feeds every 5 minutes.</p>
 {page_ticks}
 <button>Save</button></form>
 <p class=hint>A page that's off disappears from the index, the Fastext keys and TV mode, and its
-number shows nothing. Home Assistant and Plex also stop being asked while their page is off.</p>
+number shows nothing. Home Assistant, Plex and Jellyfin also stop being asked while their page is off.</p>
 </section>
 <section id=screens><h2>Screens</h2>
 <p class=hint>Name a screen in its address, such as <code>/?screen=kitchen</code>. Browsers without
@@ -199,14 +335,54 @@ playing, with each poster in block graphics. The token stays in
 settings.json on this server. Leave the address empty to turn it off.
 {f"<br><span class=err>{html.escape(feeds.plex.error)}</span>" if feeds.plex.error else ""}</p>
 </section>
+<section id=jellyfin><h2>Jellyfin</h2><p class=where>Page 850, beside Plex</p>
+<form method=post action=/settings/jellyfin class=add>
+<label>Address <input name=url type=url value="{html.escape(feeds.jellyfin.url)}"
+placeholder=http://192.168.1.20:8096></label>
+<label>API key <input name=token type=password autocomplete=off
+placeholder="{"Saved: leave empty to keep it" if feeds.jellyfin.token else "Dashboard, API Keys"}"></label>
+<label class=check><input type=checkbox name=announce value=1{" checked" if feeds.jellyfin.announce else ""}>
+A newsflash on every screen when something starts playing</label>
+<button>Save</button></form>
+<p class=hint>Page 850 shows what's playing on Jellyfin, after anything on Plex. The API key stays
+in settings.json on this server. Leave the address empty to turn it off.
+{f"<br><span class=err>{html.escape(feeds.jellyfin.error)}</span>" if feeds.jellyfin.error else ""}</p>
+</section>
 <section id=newsflash><h2>Newsflash</h2>
 <p class=hint>Home Assistant (or anything else) can put a flashing message on every screen:
 <code>POST http://{host}/api/flash</code> with the header
-<code>Authorization: Bearer {html.escape(feeds.home.flash_token)}</code> and a body such as
+<code>Authorization: Bearer &lt;token&gt;</code> and a body such as
 <code>{{"title": "Doorbell", "text": "Someone is at the front door", "seconds": 30}}</code>.
 An empty text clears it.</p>
+{token}
 </section>
-</main></div></body></html>"""
+<section id=sign-in><h2>Sign-in</h2>
+{sign_in}
+</section>
+</main></div></body></html>""")
+
+    @app.post("/settings/name")
+    async def name_settings(request: Request, name: str = Form("")):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if err := feeds.brand.set_name(name):
+            return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
+        return RedirectResponse("/settings#name", status_code=303)
+
+    @app.post("/settings/icon")
+    async def icon_settings(request: Request, icon: UploadFile):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if err := feeds.brand.set_icon(await icon.read(MAX_UPLOAD + 1)):
+            return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
+        return RedirectResponse("/settings#name", status_code=303)
+
+    @app.post("/settings/icon/clear")
+    async def icon_clear(request: Request):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        feeds.brand.clear_icon()
+        return RedirectResponse("/settings#name", status_code=303)
 
     @app.post("/settings/add")
     async def add(request: Request, name: str = Form(), url: str = Form(), page: int = Form()):
@@ -284,7 +460,8 @@ An empty text clears it.</p>
 
     @app.get("/api/screen")
     async def screen_check(name: str = "default", kiosk: int = 0) -> JSONResponse:
-        return JSONResponse(feeds.screens.check_in(name, bool(kiosk)), headers={"Cache-Control": "no-store"})
+        shows = {**feeds.screens.check_in(name, bool(kiosk)), "brand": feeds.brand.name}
+        return JSONResponse(shows, headers={"Cache-Control": "no-store"})
 
     @app.post("/settings/plex")
     async def plex_settings(request: Request, url: str = Form(""), token: str = Form(""), announce: str = Form("")):
@@ -295,6 +472,16 @@ An empty text clears it.</p>
         async with httpx.AsyncClient(timeout=10, transport=feeds.transport) as client:
             await feeds.plex.refresh(client)
         return RedirectResponse("/settings#plex", status_code=303)
+
+    @app.post("/settings/jellyfin")
+    async def jellyfin_settings(request: Request, url: str = Form(""), token: str = Form(""), announce: str = Form("")):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if err := feeds.jellyfin.configure(url, token, announce == "1"):
+            return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
+        async with httpx.AsyncClient(timeout=10, transport=feeds.transport) as client:
+            await feeds.jellyfin.refresh(client)
+        return RedirectResponse("/settings#jellyfin", status_code=303)
 
     @app.post("/api/flash")
     async def post_flash(request: Request) -> JSONResponse:
@@ -333,9 +520,18 @@ An empty text clears it.</p>
 
 
 def main() -> None:
+    import sys
+
     import uvicorn
 
     data = Path(os.environ.get("STEVEFAX_DATA", "data"))
+    if sys.argv[1:] == ["reset-password"]:
+        Auth(data).clear()
+        if getattr(os, "geteuid", lambda: 1)() == 0:  # docker exec runs as root: hand the file back to the app's user
+            st = data.stat()
+            os.chown(data / "settings.json", st.st_uid, st.st_gid)
+        print("Sign-in is off. Open /settings to set a new password.")
+        return
     uvicorn.run(
         create_app(data),
         host=os.environ.get("STEVEFAX_HOST", "0.0.0.0"),

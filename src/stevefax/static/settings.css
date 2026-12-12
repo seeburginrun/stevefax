@@ -24,6 +24,7 @@ header { grid-column: 1 / -1; }
 .toc a { display: block; padding: 4px 12px; border-left: 2px solid var(--rule); color: var(--ink-2); text-decoration: none; }
 .toc a:hover { color: var(--w); border-left-color: var(--c); }
 main { min-width: 0; }
+.wrap.one { grid-template-columns: minmax(0, 1fr); max-width: 640px; }
 @media (max-width: 800px) {
   .wrap { grid-template-columns: minmax(0, 1fr); }
   .toc { position: static; padding-top: 8px; }
@@ -73,7 +74,7 @@ form.inline { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center
 input, textarea, select { font: inherit; padding: 8px 12px; background: var(--field); color: var(--w); border: 1px solid var(--rule); border-radius: 8px; }
 input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--y); }
 input:hover, textarea:hover, select:hover { border-color: var(--key-hover); }
-input:invalid:not(:placeholder-shown) { border-color: var(--r); }
+input:user-invalid { border-color: var(--r); }
 input:disabled, textarea:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
 button {
   font: 600 16px/1 var(--font-ui); height: 40px; padding: 0 20px; width: fit-content; cursor: pointer;
