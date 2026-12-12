@@ -8,7 +8,7 @@ from the left.
 ![The index on page 100](docs/page-100.png)
 
 > [!WARNING]
-> stevefax has no password or sign-in yet. Anyone who can open it can change the feeds and
+> stevefax has no password or sign-in. Anyone who can open it can change the feeds and
 > settings, and read the newsflash token. Run it on your own network only. See [Security](#security).
 
 ## Built with
@@ -47,15 +47,15 @@ uv run pytest
 
 ## Install on Unraid
 
-1. Make the data folder: `mkdir -p /mnt/user/appdata/stevefax && chown 99:100 /mnt/user/appdata/stevefax`
+1. Make the data folder: `mkdir -p /mnt/user/appdata/stevefax && chown 99:100 /mnt/user/appdata/stevefax`.
 2. Copy `deploy/stevefax.xml` to `/boot/config/plugins/dockerMan/templates-user/my-stevefax.xml`.
-3. Open **Docker > Add Container**, pick the **stevefax** template and press **Apply**.
+3. Open **Docker > Add Container**, pick the **stevefax** template and click **Apply**.
 
 ## Use it
 
 | Key | What it does |
 |---|---|
-| `0`–`9` | Type a 3-digit page number (`100` is the index) |
+| `0`–`9` | Type a three-digit page number (`100` is the index) |
 | Left / Right, Page Up / Page Down | Previous or next page |
 | Up / Down | Previous or next subpage (`1/3`). Subpages also turn every 12 seconds |
 | `r` `g` `y` `c`, or F1–F4 | The red, green, yellow and cyan links on the bottom row |
@@ -100,7 +100,7 @@ your score at the end. Number keys still take you to other pages.
 
 On `/settings`, enter your Home Assistant address (such as `http://192.168.1.10:8123`), a
 long-lived access token and the entities to show, one per line. Make the token as a Home
-Assistant user who isn't an administrator (Profile, Security tab). Page 800 shows each entity's
+Assistant user who isn't an administrator (in Home Assistant, go to **Profile > Security**). Page 800 shows each entity's
 name and state and reads them every 30 seconds. stevefax keeps the token in `settings.json` on
 the server and never sends it to the browser.
 
@@ -153,7 +153,7 @@ TV.
 ## Music
 
 **Music** plays easy-listening tunes that your browser makes up as it goes: chords, a bass line,
-drums and a melody. The chords change every 8 bars and the key every 32, so you won't hear a
+drums and a melody. The chords change every eight bars and the key every 32, so you won't hear a
 loop. Browsers only play sound after a click or a key press, so the music starts on your first
 one if you left it on last time.
 
@@ -171,8 +171,8 @@ Add `?style=synth` (or another style) to the address to choose one there.
 
 ## Pop-out remote
 
-Press **Pop out** (or `p`) to move the remote into its own small window, so the screen fills the
-main window. Close the small window, or press **Pop in**, to put the remote back.
+Click **Pop out** (or press `p`) to move the remote into its own small window, so the screen fills the
+main window. Close the small window, or click **Pop in**, to put the remote back.
 
 Over plain HTTP the remote opens in a normal pop-up window. Allow pop-ups for stevefax if your
 browser blocks it. Edge and Chrome can float the remote above everything else, but only on an
@@ -184,7 +184,7 @@ Open `/?tv=1&crt=1` (add `&aspect=fill` for a widescreen). stevefax goes through
 its own: 10 seconds a page, 8 seconds a subpage. Music needs one key press or click, unless you
 start the browser with `--autoplay-policy=no-user-gesture-required`.
 
-For a small screen such as a Raspberry Pi with the 7" touchscreen, give it a name and start it in
+For a small screen such as a Raspberry Pi with the 7-inch touchscreen, give it a name and start it in
 kiosk mode: `/?screen=kitchen&kiosk=1&aspect=fill#850`. Kiosk mode hides the remote and the
 other buttons and fills the display. Tap the coloured row or a headline to move around. Add
 `&tv=1` to have it go through the pages on its own.
@@ -237,11 +237,12 @@ flowchart TB
 | Planned | Why |
 |---|---|
 | HTTPS | Encrypts tokens on the network, and lets Edge and Chrome float the remote above everything |
-| Sign-in for `/settings` | Today anyone who can open stevefax can change every setting |
+| Sign-in for `/settings` | Anyone who can open stevefax can change every setting |
 | Hide the newsflash token | `/settings` shows it to anyone, which undoes the token on `POST /api/flash` |
 | Keep the newsflash across restarts | A restart clears a flash that is still showing |
 
-Security comes first. Until then, read [Security](#security).
+The roadmap puts security work first. For what stevefax protects now, see
+[Security](#security).
 
 ## Release
 

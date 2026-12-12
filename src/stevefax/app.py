@@ -106,7 +106,7 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
 <header><h1>stevefax settings</h1><p><a href=/>Back to the pages</a></p>
 <p class=hint>stevefax is free software under the AGPL-3.0: get the
 <a href=https://github.com/seeburginrun/stevefax>source code</a>.</p>
-<p class=warn role=note><strong>No sign-in yet.</strong> Anyone who can open stevefax can change these settings and
+<p class=warn role=note><strong>No sign-in.</strong> Anyone who can open stevefax can change these settings and
 read the newsflash token. Keep it on your own network and don't open it to the internet.</p>{err}</header>
 <nav class=toc aria-label="Settings sections"><ul>
 <li><a href=#feeds>Feeds</a></li><li><a href=#screens>Screens</a></li><li><a href=#weather>Weather</a></li>
@@ -123,25 +123,26 @@ read the newsflash token. Keep it on your own network and don't open it to the i
 <label>Page <input name=page type=number min=101 max=899 required placeholder=201></label>
 <button>Add</button></form>
 <p class=hint>Each feed uses its page for the headlines and the 29 pages after it for its stories,
-so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
+so leave 30 pages between feeds. stevefax fetches feeds every 5 minutes.</p>
 <form method=post action=/settings/refresh><button>Fetch all feeds now</button></form>
 </section>
 <section id=screens><h2>Screens</h2>
-<p class=hint>Name a screen in its address, such as <code>/?screen=kitchen</code>; browsers without
-a name share "default". With both off, a screen fills its display (kiosk mode); changes reach it
-within 5 seconds. CRT, shape, TV mode, music and style can be fixed for a screen too, or left to
-the screen's own buttons. Music on a screen nobody touches needs its browser started with
-<code>--autoplay-policy=no-user-gesture-required</code>.
-<code>&amp;kiosk=1</code> starts a new screen with both off. This page stays at
+<p class=hint>Name a screen in its address, such as <code>/?screen=kitchen</code>. Browsers without
+a name share "default". Each screen has two switches: the remote, and the other buttons. With both
+switches off, the screen fills its display (kiosk mode). A screen picks up changes within 5
+seconds. You can also fix a screen's CRT, shape, TV mode, music and style, or leave them to the
+screen's own buttons. <code>&amp;kiosk=1</code> starts a new screen with both switches off. For
+music on a screen nobody touches, start its browser with
+<code>--autoplay-policy=no-user-gesture-required</code>. This page stays at
 <code>/settings</code> whatever a screen shows.</p>
 <table class=screens><thead><tr><th>Screen</th><th>Last seen</th><th colspan=2>Shows</th></tr></thead>
-<tbody>{screen_rows or "<tr><td colspan=4>None yet.</td></tr>"}</tbody></table>
+<tbody>{screen_rows or "<tr><td colspan=4>No screens have checked in.</td></tr>"}</tbody></table>
 </section>
 <section id=weather><h2>Weather</h2><p class=where>Page 400</p>
 <form method=post action=/settings/weather class=add>
 <label>Town for page 400 <input name=town maxlength=60 value="{html.escape(town)}" placeholder=Leeds></label>
 <button>Save</button></form>
-<p class=hint>Only the town and its rough position are kept, in settings.json on this server.
+<p class=hint>stevefax keeps only the town and its rough position, in settings.json on this server.
 Leave it empty to turn the weather off.</p>
 </section>
 <section id=tv><h2>TV listings</h2><p class=where>Pages 600 to 629</p>
@@ -151,8 +152,8 @@ Leave it empty to turn the weather off.</p>
 <label>Channels, one per line, in order (up to 20)
 <textarea name=channels rows=10>{html.escape(chr(10).join(tv["channels"]))}</textarea></label>
 <button>Save</button></form>
-<p class=hint>Names as the guide spells them: for your region's BBC One, use for example
-BBC One Lon HD or BBC One Scot HD. Leave the country empty to turn TV listings off.</p>
+<p class=hint>Enter channel names as the guide spells them. For your region's BBC One, for
+example, enter BBC One Lon HD or BBC One Scot HD. Leave the country empty to turn TV listings off.</p>
 <details><summary>Every channel in the guide ({len(tv["names"])})</summary>
 <p class=hint>{html.escape(", ".join(tv["names"]))}</p></details>
 </section>
@@ -178,7 +179,7 @@ placeholder="{"Saved: leave empty to keep it" if feeds.plex.token else "Your Ple
 A newsflash on every screen when something starts playing</label>
 <button>Save</button></form>
 <p class=hint>If Plex requires secure connections, use its plex.direct address (the one Plex Web
-uses on your network): a bare IP address fails Plex's certificate. Page 850 shows what's
+uses on your network): a bare IP address fails Plex's certificate check. Page 850 shows what's
 playing, with each poster in block graphics. The token stays in
 settings.json on this server. Leave the address empty to turn it off.
 {f"<br><span class=err>{html.escape(feeds.plex.error)}</span>" if feeds.plex.error else ""}</p>

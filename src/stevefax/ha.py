@@ -75,7 +75,7 @@ class Home:
         if bad := [e for e in ents if not ENTITY.match(e)]:
             return f"{bad[0]} isn't an entity id: use the form sensor.living_room_temperature."
         if len(ents) > MAX_ENTITIES:
-            return f"Up to {MAX_ENTITIES} entities."
+            return f"You can add up to {MAX_ENTITIES} entities."
         self.url, self.entities = url, ents
         self.token = token.strip() or self.token
         if not url:

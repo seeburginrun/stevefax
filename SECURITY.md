@@ -2,7 +2,7 @@
 
 ## What stevefax protects, and what it doesn't
 
-stevefax has no password or sign-in yet. Run it on your own home network only, and don't open it
+stevefax has no password or sign-in. Run it on your own home network only, and don't open it
 to the internet. Anyone who can open it can:
 
 - read every page and use the remote

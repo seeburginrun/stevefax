@@ -121,7 +121,7 @@ class Listings:
     def configure(self, country: str, channels: list[str]) -> str | None:
         country = country.strip().upper()
         if country and (len(country) != 2 or not country.isalpha()):
-            return "The country is a two-letter code, such as GB, IE or US. Empty turns TV listings off."
+            return "The country is a two-letter code, such as GB, IE or US. Leave it empty to turn TV listings off."
         chans = [c.strip() for c in channels if c.strip()][:MAX_CHANNELS]
         if country != self.country:
             self.guide = Guide()
