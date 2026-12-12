@@ -86,6 +86,11 @@ screen, or beside it on a wide window. **Full story** opens the original article
 | 850 | Now Playing: what's on Plex, each poster drawn in block graphics |
 | others | Your feeds, each on its own block of pages |
 
+Every page except the index and your feeds has a switch in **Settings > Pages**. A page that's off
+disappears from the index, the Fastext keys and TV mode, and Home Assistant and Plex stop being
+asked while their page is off. The index lists a page only once it's set up, so Weather appears
+after you set a town.
+
 ## TV listings
 
 stevefax reads the free XMLTV guides from [epgshare01](https://epgshare01.online/) every 3
@@ -108,6 +113,8 @@ Assistant user who isn't an administrator (in Home Assistant, go to **Profile > 
 name and state and reads them every 30 seconds. stevefax keeps the token in `settings.json` on
 the server and never sends it to the browser.
 
+![Home Assistant entities on page 800, with made-up states](docs/page-800-home.png)
+
 ## Plex
 
 On `/settings`, enter your Plex address and a Plex token. If your Plex server requires secure
@@ -122,6 +129,8 @@ Select **A newsflash on every screen when something starts playing** (on by defa
 
 Real teletext sets could only change colour a few times per row. stevefax gives each block its
 own two colours, so you can still tell the posters apart.
+
+![A made-up episode on page 850, its poster in block graphics](docs/page-850-now-playing.png)
 
 ## Newsflash
 
@@ -228,7 +237,7 @@ flowchart TB
     v3 --> v4["0.4 Home Assistant, newsflash, kiosk"] --> v5["0.5 Music styles"]
     v5 --> v6["0.6 Plex Now Playing"] --> v7["0.7 to 0.8 Screens"]
     v7 --> v9["0.9 to 0.10 Pop-out remote, settings"] --> v11["0.11 Power key, Steve, safer settings"]
-    v11 --> v12["0.12 Pop-out window, AGPL-3.0 licence"]
+    v11 --> v12["0.12 Pop-out window, AGPL-3.0 licence"] --> v13["0.13 An on/off switch for every page"]
   end
   subgraph must ["Must have"]
     direction LR
@@ -237,7 +246,7 @@ flowchart TB
   subgraph should ["Should have"]
     direction LR
     https["HTTPS, and the remote floating on top"] --> daily["Everyday pages: pop charts and horoscopes"]
-    daily --> jelly["Jellyfin on Now Playing"] --> switches["An on/off switch for every page"]
+    daily --> jelly["Jellyfin on Now Playing"]
   end
   subgraph could ["Could have"]
     direction LR
@@ -251,8 +260,8 @@ flowchart TB
 The roadmap uses MoSCoW priorities. Must have: stevefax isn't safe to share without it. Should have:
 it adds a lot. Could have: it's fun if there's time.
 
-Every page and integration is optional. Each one, new or existing, gets a switch on `/settings`,
-and a page that's off disappears from the index, the Fastext keys and TV mode.
+Every page and integration is optional. Each new one gets a switch in **Settings > Pages**, like the
+existing pages.
 
 | Priority | Planned | Why |
 |---|---|---|
@@ -261,7 +270,6 @@ and a page that's off disappears from the index, the Fastext keys and TV mode.
 | Should | HTTPS | Encrypts tokens on the network, and lets Edge and Chrome float the remote above everything |
 | Should | Everyday pages | The pages people checked every morning: the pop charts and horoscopes, beside the news and TV listings stevefax already has |
 | Should | Jellyfin | Page 850 shows what's playing on Jellyfin as well as Plex, with the same block-graphic posters. Jellyfin's API gives the streams and their pictures much as Plex's does |
-| Should | An on/off switch for every page | Weather, TV, Home Assistant and Plex turn off when you leave their setting empty, but the quiz can't be turned off and the index lists Weather even with no town set. One Pages section on `/settings` would switch each page on or off |
 | Could | A games page | Either in the spirit of Channel 4's Digitiser, with reviews, surreal humour and recurring characters of stevefax's own (Digitiser and its characters belong to their creators), or headlines from a current games site's RSS feed, each linking to the full story |
 | Could | Your own music charts | A top 10 of the songs and artists you played most this week, like the pop charts but yours. stevefax reads them from your Last.fm scrobbles, with a free Last.fm API key and your username. Navidrome scrobbles to Last.fm itself, and Apple Music can through a scrobbling app, so one source covers both. ListenBrainz could be a second source for people who prefer it |
 | Could | Recipe pages | Tonight's meal from your Mealie meal plan, with the ingredients and method over a few subpages, as teletext's food pages did. Mealie has an API that takes a token |
