@@ -168,7 +168,7 @@ Leave it empty to turn the weather off.</p>
 <textarea name=channels rows=10>{html.escape(chr(10).join(tv["channels"]))}</textarea></label>
 <button>Save</button></form>
 <p class=hint>Enter channel names as the guide spells them. For your region's BBC One, for
-example, enter BBC One Lon HD or BBC One Scot HD. Leave the country empty to turn TV listings off.</p>
+example, enter BBC One Yorks HD or BBC One ScotHD. Leave the country empty to turn TV listings off.</p>
 <details><summary>Every channel in the guide ({len(tv["names"])})</summary>
 <p class=hint>{html.escape(", ".join(tv["names"]))}</p></details>
 </section>

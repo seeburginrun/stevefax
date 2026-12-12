@@ -25,11 +25,11 @@ FORECAST = {
     },
 }
 GUIDE = b"""<?xml version="1.0"?><tv>
-<channel id="1"><display-name>BBC One Lon HD</display-name></channel>
-<channel id="2"><display-name>BBC One Lon HD</display-name></channel>
+<channel id="1"><display-name>BBC One Yorks HD</display-name></channel>
+<channel id="2"><display-name>BBC One Yorks HD</display-name></channel>
 <channel id="3"><display-name>Film4</display-name></channel>
 <programme channel="1" start="20261211190000 +0000" stop="20261211200000 +0000"><title>Old</title></programme>
-<programme channel="2" start="20261211200000 +0000" stop="20261211210000 +0000"><title>London News</title></programme>
+<programme channel="2" start="20261211200000 +0000" stop="20261211210000 +0000"><title>Look North</title></programme>
 <programme channel="2" start="20261211210000 +0000" stop="20261211223000 +0000"><title>A Very Long Drama Title That Goes On</title></programme>
 <programme channel="3" start="20261211200000 +0100" stop="20261211220000 +0100"><title>Film</title></programme>
 </tv>"""
@@ -55,10 +55,10 @@ def test_reserved_pages() -> None:
 
 def test_guide_takes_the_fuller_duplicate_and_the_window() -> None:
     now = datetime(2026, 12, 11, 20, 30, tzinfo=UTC)
-    g = parse_guide(GUIDE, ["BBC One Lon HD", "Film4", "Missing"], now)
-    assert [s.title for s in g.channels["BBC One Lon HD"]] == ["London News", "A Very Long Drama Title That Goes On"]
+    g = parse_guide(GUIDE, ["BBC One Yorks HD", "Film4", "Missing"], now)
+    assert [s.title for s in g.channels["BBC One Yorks HD"]] == ["Look North", "A Very Long Drama Title That Goes On"]
     assert g.channels["Film4"][0].start == "2026-12-11T19:00:00+00:00"  # +0100 turned into UTC
-    assert "Missing" not in g.channels and g.names == ["BBC One Lon HD", "Film4"]
+    assert "Missing" not in g.channels and g.names == ["BBC One Yorks HD", "Film4"]
     assert xmltv_time("20261211200000 -0500") == datetime(2026, 12, 12, 1, 0, tzinfo=UTC)
 
 
@@ -78,7 +78,7 @@ async def test_weather_and_tv_pages(tmp_path: Path) -> None:
     feeds.feeds = []
     async with httpx.AsyncClient(transport=feeds.transport) as c:
         assert await feeds.weather.set_town(c, "Testville") is None
-        feeds.tv.configure("GB", ["BBC One Lon HD", "Film4"])
+        feeds.tv.configure("GB", ["BBC One Yorks HD", "Film4"])
         await feeds.weather.refresh(c)
         await feeds.tv.refresh(c, now=datetime.now(UTC), force=True)
     assert json.loads((tmp_path / "settings.json").read_text())["weather"]["lat"] == 53.8  # rounded

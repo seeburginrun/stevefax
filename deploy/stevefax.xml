@@ -17,13 +17,12 @@
   <WebUI>http://[IP]:[PORT:8750]/</WebUI>
   <TemplateURL/>
   <Icon>https://raw.githubusercontent.com/seeburginrun/stevefax/main/src/stevefax/static/icon.png</Icon>
-  <ExtraParams>--user 99:100 --restart unless-stopped</ExtraParams>
+  <ExtraParams>--restart unless-stopped</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>
   <DonateText/>
   <DonateLink/>
-  <Requires>The data folder must be writable by 99:100: mkdir -p /mnt/user/appdata/stevefax &amp;&amp; chown 99:100 /mnt/user/appdata/stevefax</Requires>
   <Config Name="Web port" Target="8750" Default="8750" Mode="tcp" Description="The pages and the /settings page (LAN only; never forward it to the internet)" Type="Port" Display="always" Required="true" Mask="false">8750</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/stevefax" Mode="rw" Description="feeds.json (your feeds), settings.json (your settings) and the caches" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/stevefax</Config>
 </Container>

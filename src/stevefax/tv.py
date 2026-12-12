@@ -1,5 +1,5 @@
 """TV listings for the 600s, from epgshare01's free XMLTV guide for a country (about three days
-ahead, with regional channels such as "BBC One Lon HD"). The guide is fetched every 3 hours;
+ahead, with regional channels such as "BBC One Yorks HD"). The guide is fetched every 3 hours;
 only the chosen channels' programmes are kept."""
 
 import json
@@ -27,7 +27,7 @@ MAX_XML = 400 * 1024 * 1024
 MAX_CHANNELS = 20
 DEFAULT_CHANNELS = {  # fmt: skip
     "GB": [
-        "BBC One Lon HD",
+        "BBC One Yorks HD",
         "BBC Two HD",
         "ITV1 HD",
         "Channel 4 HD",

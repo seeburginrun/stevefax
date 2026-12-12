@@ -51,9 +51,8 @@ uv run pytest
 
 ## Install on Unraid
 
-1. Make the data folder: `mkdir -p /mnt/user/appdata/stevefax && chown 99:100 /mnt/user/appdata/stevefax`.
-2. Copy `deploy/stevefax.xml` to `/boot/config/plugins/dockerMan/templates-user/my-stevefax.xml`.
-3. Open **Docker > Add Container**, pick the **stevefax** template and click **Apply**.
+1. Copy `deploy/stevefax.xml` to `/boot/config/plugins/dockerMan/templates-user/my-stevefax.xml`.
+2. Open **Docker > Add Container**, pick the **stevefax** template and click **Apply**.
 
 ## Use it
 
@@ -94,7 +93,7 @@ after you set a town.
 ## TV listings
 
 stevefax reads the free XMLTV guides from [epgshare01](https://epgshare01.online/) every 3
-hours. Pick channels on the settings page by the guide's own names, such as `BBC One Lon HD`.
+hours. Pick channels on the settings page by the guide's own names, such as `BBC One Yorks HD`.
 The page lists every name. The guide has one schedule per region, not per county.
 
 ![A channel's day on page 601, with the CRT filter on](docs/page-601-crt.png)
