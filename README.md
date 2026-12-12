@@ -230,20 +230,32 @@ flowchart TB
     v7 --> v9["0.9 to 0.10 Pop-out remote, settings"] --> v11["0.11 Power key, Steve, safer settings"]
     v11 --> v12["0.12 Pop-out window, AGPL-3.0 licence"]
   end
-  subgraph next [Planned]
+  subgraph must ["Must have"]
     direction LR
-    https["HTTPS, and the remote floating on top"] --> auth["Sign-in for /settings"]
-    auth --> token["Newsflash token hidden from the settings page"] --> keep["Newsflash kept across restarts"]
+    auth["Sign-in for /settings"] --> token["Newsflash token hidden from the settings page"]
   end
-  done --> next
+  subgraph should ["Should have"]
+    direction LR
+    https["HTTPS, and the remote floating on top"] --> daily["Everyday pages: pop charts and horoscopes"]
+  end
+  subgraph could ["Could have"]
+    direction LR
+    games["A games page: Digitiser-style, or a games site's feed"] --> keep["Newsflash kept across restarts"]
+  end
+  done --> must --> should --> could
 ```
 
-| Planned | Why |
-|---|---|
-| HTTPS | Encrypts tokens on the network, and lets Edge and Chrome float the remote above everything |
-| Sign-in for `/settings` | Anyone who can open stevefax can change every setting |
-| Hide the newsflash token | `/settings` shows it to anyone, which undoes the token on `POST /api/flash` |
-| Keep the newsflash across restarts | A restart clears a flash that is still showing |
+The roadmap uses MoSCoW priorities. Must have: stevefax isn't safe to share without it. Should have:
+it adds a lot. Could have: it's fun if there's time.
+
+| Priority | Planned | Why |
+|---|---|---|
+| Must | Sign-in for `/settings` | Anyone who can open stevefax can change every setting |
+| Must | Hide the newsflash token | `/settings` shows it to anyone, which undoes the token on `POST /api/flash` |
+| Should | HTTPS | Encrypts tokens on the network, and lets Edge and Chrome float the remote above everything |
+| Should | Everyday pages | The pages people checked every morning: the pop charts and horoscopes, beside the news and TV listings stevefax already has |
+| Could | A games page | Either in the spirit of Channel 4's Digitiser, with reviews, surreal humour and recurring characters of stevefax's own (Digitiser and its characters belong to their creators), or headlines from a current games site's RSS feed, each linking to the full story |
+| Could | Keep the newsflash across restarts | A restart clears a flash that is still showing, which rarely matters |
 
 The roadmap puts security work first. For what stevefax protects now, see
 [Security](#security).
