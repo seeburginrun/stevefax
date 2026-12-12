@@ -23,7 +23,7 @@ from stevefax import settings
 
 log = logging.getLogger(__name__)
 
-RESERVED = {400: 400, 600: 629, 700: 700, 800: 800, 850: 850}  # weather, TV, quiz, home, Plex
+RESERVED = {400: 400, 600: 629, 700: 700, 800: 800, 850: 850}  # weather, TV, quiz, home, Plex and Jellyfin
 SWITCHES = ("weather", "tv", "quiz", "home", "now")  # the pages /settings can turn off
 STORIES = 29  # pages after the feed's index page: 101 is the index, 102-130 the stories
 MAX_BYTES = 3 * 1024 * 1024
@@ -120,13 +120,20 @@ class Feeds:
         from stevefax.plex import Plex
 
         self.plex = Plex(data)
+        from stevefax.jellyfin import Jellyfin
+
+        self.jellyfin = Jellyfin(data)
         from stevefax.screens import Screens
 
         self.screens = Screens(data)
-        self.flash: dict[str, Any] = {}  # the newsflash on every screen: id, title, text, until
+        from stevefax.brand import Brand
+
+        self.brand = Brand(data)
+        flash = settings.read(data / "flash.json")  # kept so a restart doesn't drop a flash still showing
+        self.flash: dict[str, Any] = flash if flash.get("until", 0) > time.time() else {}  # id, title, text, until
         self.switches: dict[str, bool] = {}
         self.set_switches(settings.read(data / "settings.json").get("pages") or {}, save=False)
-        self.plex.on_start = lambda title, text: self.set_flash(title, text, 20)
+        self.plex.on_start = self.jellyfin.on_start = lambda title, text: self.set_flash(title, text, 20)
 
     def page_on(self, name: str) -> bool:
         """Whether a page's switch on /settings is on (every page starts on)."""
@@ -135,7 +142,8 @@ class Feeds:
     def set_switches(self, switches: dict[str, bool], save: bool = True) -> None:
         """Turn pages on or off. An integration that's off stops fetching, too."""
         self.switches = {name: bool(switches.get(name, True)) for name in SWITCHES}
-        self.home.enabled, self.plex.enabled = self.page_on("home"), self.page_on("now")
+        self.home.enabled = self.page_on("home")
+        self.plex.enabled = self.jellyfin.enabled = self.page_on("now")
         if save:
             settings.update(self.data / "settings.json", pages=self.switches)
 
@@ -144,6 +152,7 @@ class Feeds:
         self.flash.clear()
         if text:
             self.flash.update(id=uuid.uuid4().hex, title=title, text=text, until=time.time() + seconds)
+        settings.write_json(self.data / "flash.json", self.flash)
 
     # ------------------------------------------------------------ files
 

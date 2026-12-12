@@ -12,7 +12,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/seeburginrun/stevefax/issues</Support>
   <Project>https://github.com/seeburginrun/stevefax</Project>
-  <Overview>Teletext pages for your home server, like the TV text services of the 1980s and 90s. Your RSS feeds become news pages, with weather, TV listings, a quiz, Home Assistant and what is playing on Plex alongside them. Change page with the number keys, and use the colour keys as Fastext. Set it up on its /settings page. No sign-in: LAN only.</Overview>
+  <Overview>Teletext pages for your home server, like the TV text services of the 1980s and 90s. Your RSS feeds become news pages, with weather, TV listings, a quiz, Home Assistant and what is playing on Plex alongside them. Change page with the number keys, and use the colour keys as Fastext. Set it up on its /settings page, with an optional password. Keep it on your LAN.</Overview>
   <Category>Tools: Other:</Category>
   <WebUI>http://[IP]:[PORT:8750]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/seeburginrun/unraid-templates/main/stevefax.xml</TemplateURL>

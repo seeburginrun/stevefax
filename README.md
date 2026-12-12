@@ -11,17 +11,17 @@ story.
 ![The index on page 100](docs/page-100.png)
 
 > [!WARNING]
-> stevefax has no password or sign-in. Anyone who can open it can change the feeds and
-> settings, and read the newsflash token. Run it on your own network only. See [Security](#security).
+> Until you turn on sign-in, anyone who can open stevefax can change the feeds and settings. The
+> pages and the remote never need a password. Run it on your own network only. See [Security](#security).
 
 ## Built with
 
 | Part | What it uses |
 |---|---|
 | Server | Python 3.12, [FastAPI](https://fastapi.tiangolo.com/) run by [uvicorn](https://www.uvicorn.org/) |
-| Fetching | [httpx](https://www.python-httpx.org/) for feeds, weather, TV listings, Home Assistant and Plex |
+| Fetching | [httpx](https://www.python-httpx.org/) for feeds, weather, TV listings, Home Assistant, Plex and Jellyfin |
 | Feeds | [feedparser](https://feedparser.readthedocs.io/) |
-| Posters | [Pillow](https://python-pillow.org/) turns Plex posters into block graphics |
+| Posters | [Pillow](https://python-pillow.org/) turns Plex and Jellyfin posters into block graphics |
 | Forms | python-multipart, for the settings page |
 | Browser | Plain HTML, CSS and JavaScript, with no framework and no build step |
 | Music | The Web Audio API, playing notes it makes up as it goes |
@@ -32,7 +32,7 @@ story.
 
 Outside services: [Open-Meteo](https://open-meteo.com/) for weather,
 [epgshare01](https://epgshare01.online/) for TV listings and [Open Trivia DB](https://opentdb.com/)
-for quiz questions. Home Assistant and Plex are optional and stay on your own network.
+for quiz questions. Home Assistant, Plex and Jellyfin are optional and stay on your own network.
 
 ## Run it
 
@@ -81,11 +81,11 @@ screen, or beside it on a wide window. **Full story** opens the original article
 | 600 | TV: what's on now on each channel. 601 onwards: each channel's next day |
 | 700 | Fastext Quiz: 10 questions a round, answered with the coloured keys |
 | 800 | Home: the Home Assistant entities you choose |
-| 850 | Now Playing: what's on Plex, each poster drawn in block graphics |
+| 850 | Now Playing: what's on Plex and Jellyfin, each poster drawn in block graphics |
 | others | Your feeds, each on its own block of pages |
 
 Every page except the index and your feeds has a switch in **Settings > Pages**. A page that's off
-disappears from the index, the Fastext keys and TV mode, and Home Assistant and Plex stop being
+disappears from the index, the Fastext keys and TV mode, and Home Assistant, Plex and Jellyfin stop being
 asked while their page is off. The index lists a page only once it's set up, so Weather appears
 after you set a town.
 
@@ -125,6 +125,12 @@ who's watching on what, and a progress bar. stevefax checks Plex every 15 second
 Select **A newsflash on every screen when something starts playing** (on by default) and every screen shows
 "Sam is watching Bluey S02 E05: Sleepytime" for 20 seconds when a stream starts.
 
+## Jellyfin
+
+On `/settings`, enter your Jellyfin address (such as `http://192.168.1.20:8096`) and an API key.
+To make the key in Jellyfin, go to **Dashboard > API Keys** and click **+**. Page 850 shows what's
+playing on Jellyfin after anything on Plex, with the same posters, progress bar and newsflash.
+
 Real teletext sets could only change colour a few times per row. stevefax gives each block its
 own two colours, so you can still tell the posters apart.
 
@@ -132,8 +138,14 @@ own two colours, so you can still tell the posters apart.
 
 ## Newsflash
 
-Home Assistant can flash a message on every screen showing stevefax. Copy the token from the
-settings page into `secrets.yaml` as `stevefax_flash: Bearer <token>`, then add this to
+Home Assistant can flash a message on every screen showing stevefax. The settings page never
+shows the token, so read it on the server:
+
+```bash
+docker exec stevefax grep flash_token /data/settings.json
+```
+
+Put it in `secrets.yaml` as `stevefax_flash: Bearer <token>`, then add this to
 `configuration.yaml`:
 
 ```yaml
@@ -148,7 +160,8 @@ rest_command:
 ```
 
 Call `rest_command.stevefax_flash` from an automation with a `title` and `text`. Send an empty
-`text` to clear the flash. A tap or key press closes it on that screen.
+`text` to clear the flash. A tap or key press closes it on that screen. A flash still showing
+comes back after a restart.
 
 ## Feeds
 
@@ -189,6 +202,18 @@ Over plain HTTP the remote opens in a normal pop-up window. Allow pop-ups for st
 browser blocks it. Edge and Chrome can float the remote above everything else, but only on an
 HTTPS address, which is on the [roadmap](#roadmap).
 
+## Give it your own name and icon
+
+On `/settings`, under **Name and icon**, type a name of up to 11 letters, numbers, spaces or
+hyphens and click **Save**. The name replaces "stevefax" on the index page's logo, the top row of
+every page and the browser tab. The top row has room for its first 8 characters.
+
+To replace Steve, upload a picture under **Icon** and click **Upload**. stevefax draws it in block
+graphics next to the name and uses it as the browser tab icon. On the logo it's only 6 by 3 cells
+(12 by 9 pixels), so a detailed photo turns into coloured noise: use a simple, bold, square picture,
+such as one shape in a few strong colours. Click
+**Go back to Steve** to remove it.
+
 ## Show stevefax on a TV or spare screen
 
 Open `/?tv=1&crt=1` (add `&aspect=fill` for a widescreen). stevefax goes through every page on
@@ -210,6 +235,22 @@ You can also fix each screen's CRT filter, shape, TV mode, music and music style
 them as "Screen's choice" for its own buttons to decide. That way you can switch a kiosk screen
 to CRT from your phone.
 
+## Sign in to the settings
+
+Sign-in is off until you set a password. On `/settings`, under **Sign-in**, enter a password of at
+least 8 characters twice and click **Turn sign-in on**. From then on, `/settings` asks for the
+password, and a browser stays signed in for 30 days. The pages and the remote stay open to
+everyone.
+
+Signed in, you can change the password, which signs out every other browser, or turn sign-in off.
+The **Newsflash** section also shows the newsflash token.
+
+If you forget the password, turn sign-in off on the server, then set a new one:
+
+```bash
+docker exec stevefax stevefax reset-password
+```
+
 ## Security
 
 > [!CAUTION]
@@ -217,10 +258,12 @@ to CRT from your phone.
 
 | What | Protected by |
 |---|---|
-| Pages, remote and `/settings` | Nothing. Anyone who can open stevefax can use them and change every setting |
-| `POST /api/flash` | A bearer token, but `/settings` shows that token to anyone who opens it |
-| Home Assistant and Plex tokens | Kept in `settings.json` on the server. The settings page never shows them |
-| Connections | Plain HTTP. HTTPS is on the [roadmap](#roadmap); until then, put a reverse proxy with HTTPS in front if you need it |
+| Pages and remote | Nothing. Anyone who can open stevefax can use them |
+| `/settings` | A password, once you turn sign-in on. Until then, nothing |
+| Sign-in | A scrypt hash of the password, a signed cookie that lasts 30 days, and a pause after 5 wrong passwords in a minute |
+| `POST /api/flash` | A bearer token. `/settings` shows it only to a signed-in browser |
+| Home Assistant, Plex and Jellyfin tokens | Kept in `settings.json` on the server. The settings page never shows them |
+| Connections | Plain HTTP, so the password crosses your network unencrypted. HTTPS is on the [roadmap](#roadmap); until then, put a reverse proxy with HTTPS in front if you need it |
 
 Make the Home Assistant token on a user who isn't an administrator, so a leaked token can only
 read states. The settings page repeats this warning at the top.
@@ -236,44 +279,35 @@ flowchart TB
     v5 --> v6["0.6 Plex Now Playing"] --> v7["0.7 to 0.8 Screens"]
     v7 --> v9["0.9 to 0.10 Pop-out remote, settings"] --> v11["0.11 Power key, Steve, safer settings"]
     v11 --> v12["0.12 Pop-out window, AGPL-3.0 licence"] --> v13["0.13 An on/off switch for every page"]
-  end
-  subgraph must ["Must have"]
-    direction LR
-    auth["Sign-in for /settings"] --> token["Newsflash token hidden from the settings page"]
+    v13 --> v14["0.14 Sign-in, Jellyfin, your own name and icon"]
   end
   subgraph should ["Should have"]
     direction LR
     https["HTTPS, and the remote floating on top"] --> daily["Everyday pages: pop charts and horoscopes"]
-    daily --> jelly["Jellyfin on Now Playing"]
   end
   subgraph could ["Could have"]
     direction LR
     games["A games page: Digitiser-style, or a games site's feed"] --> mine["Your own music charts, from Last.fm"]
     mine --> recipes["Recipe pages, from Mealie"] --> speed["Broadband page, from Speedtest Tracker"]
-    speed --> ads["Ad blocking page, from AdGuard Home or Pi-hole"] --> keep["Newsflash kept across restarts"]
+    speed --> ads["Ad blocking page, from AdGuard Home or Pi-hole"]
   end
-  done --> must --> should --> could
+  done --> should --> could
 ```
 
-The roadmap uses MoSCoW priorities. Must have: stevefax isn't safe to share without it. Should have:
-it adds a lot. Could have: it's fun if there's time.
+The roadmap uses MoSCoW priorities. Should have: it adds a lot. Could have: it's fun if there's time.
 
 Every page and integration is optional. Each new one gets a switch in **Settings > Pages**, like the
 existing pages.
 
 | Priority | Planned | Why |
 |---|---|---|
-| Must | Sign-in for `/settings` | Anyone who can open stevefax can change every setting |
-| Must | Hide the newsflash token | `/settings` shows it to anyone, which undoes the token on `POST /api/flash` |
 | Should | HTTPS | Encrypts tokens on the network, and lets Edge and Chrome float the remote above everything |
 | Should | Everyday pages | The pages people checked every morning: the pop charts and horoscopes, beside the news and TV listings stevefax already has |
-| Should | Jellyfin | Page 850 shows what's playing on Jellyfin as well as Plex, with the same block-graphic posters. Jellyfin's API gives the streams and their pictures much as Plex's does |
 | Could | A games page | Either in the spirit of Channel 4's Digitiser, with reviews, surreal humour and recurring characters of stevefax's own (Digitiser and its characters belong to their creators), or headlines from a current games site's RSS feed, each linking to the full story |
 | Could | Your own music charts | A top 10 of the songs and artists you played most this week, like the pop charts but yours. stevefax reads them from your Last.fm scrobbles, with a free Last.fm API key and your username. Navidrome scrobbles to Last.fm itself, and Apple Music can through a scrobbling app, so one source covers both. ListenBrainz could be a second source for people who prefer it |
 | Could | Recipe pages | Tonight's meal from your Mealie meal plan, with the ingredients and method over a few subpages, as teletext's food pages did. Mealie has an API that takes a token |
 | Could | Broadband page | Your latest download, upload and ping from Speedtest Tracker, and the week's speeds as block-graphic bars, like an engineering page |
 | Could | Ad blocking page | Today's queries, the share blocked and the most-blocked sites, from AdGuard Home or Pi-hole. The most-blocked list hints at what people on the network browse, so the page should be easy to turn off |
-| Could | Keep the newsflash across restarts | A restart clears a flash that is still showing, which rarely matters |
 
 The roadmap puts security work first. For what stevefax protects now, see
 [Security](#security).

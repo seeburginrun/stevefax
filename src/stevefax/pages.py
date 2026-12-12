@@ -80,21 +80,23 @@ def split(title: str, head: list[Row], body: list[Row | list[Row]], top: list[Ro
     ]
 
 
-def logo() -> list[Row]:
-    """stevefax in block graphics on a blue band, as the services' own index pages had, with
-    Steve kicking in from the left."""
-    art, steve = encode(word("stevefax")), encode(STEVE)
-    left = (W - len(steve[0]) - 1 - len(art[0])) // 2
+def logo(name: str = "stevefax", icon: list[list[dict[str, str]]] | None = None) -> list[Row]:
+    """The name in block graphics on a blue band, as the services' own index pages had, with
+    Steve (or the household's own icon, 6 x 3 cells) kicking in from the left."""
+    art = encode(word(name))
+    pics = icon or [[{"t": kick, "fg": "w", "bg": "b"}] for kick in encode(STEVE)]
+    left = (W - 6 - 1 - len(art[0])) // 2
     rows = [
         {
             "cells": [
                 {"t": " " * left, "fg": "w", "bg": "b"},
-                {"t": kick + " ", "fg": "w", "bg": "b"},
+                *pic,
+                {"t": " ", "fg": "w", "bg": "b"},
                 {"t": line, "fg": "y", "bg": "b"},
-                {"t": " " * (W - left - len(kick) - 1 - len(line)), "fg": "y", "bg": "b"},
+                {"t": " " * (W - left - 6 - 1 - len(line)), "fg": "y", "bg": "b"},
             ]
         }
-        for kick, line in zip(steve, art, strict=True)
+        for pic, line in zip(pics, art, strict=True)
     ]
     return [*rows, text("")]
 
@@ -135,7 +137,12 @@ class Pages:
         f = self.feeds
         if n in SWITCHED and not f.page_on(SWITCHED[n]):
             return False
-        return {WEATHER: bool(f.weather.place), TV: bool(f.tv.country), HOME: f.home.on, NOW: f.plex.on}.get(n, True)
+        return {
+            WEATHER: bool(f.weather.place),
+            TV: bool(f.tv.country),
+            HOME: f.home.on,
+            NOW: f.plex.on or f.jellyfin.on,
+        }.get(n, True)
 
     def fast(self, *links: tuple[str, int]) -> list[tuple[str, int]]:
         """The first four of ``links`` that are shown, then Index for any keys left."""
@@ -208,7 +215,11 @@ class Pages:
         ]
         feeds = [(f.name, f.page) for f in fs]
         fast = self.fast(*feeds[:2], ("Weather", WEATHER), *feeds[2:])
-        return {"page": INDEX, "subpages": split("stevefax", [], rows, top=logo()), "fastext": fast}
+        return {
+            "page": INDEX,
+            "subpages": split(self.feeds.brand.name, [], rows, top=logo(self.feeds.brand.name, self.feeds.brand.art())),
+            "fastext": fast,
+        }
 
     def weather(self) -> dict[str, Any]:
         w = self.feeds.weather
@@ -367,19 +378,20 @@ class Pages:
         return {"page": HOME, "subpages": split("Home", head, body), "fastext": fast}
 
     def now_playing(self) -> dict[str, Any]:
-        """Plex: one subpage for each thing playing, its poster in block graphics on the left."""
-        px = self.feeds.plex
+        """Plex and Jellyfin: one subpage for each thing playing, its poster in block graphics on the left."""
+        servers = [s for s in (self.feeds.plex, self.feeds.jellyfin) if s.on]
+        playing = [(p, s.posters.get(p.thumb)) for s in servers for p in s.playing]
         fast = self.fast(("Home", HOME), ("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ), ("Index", INDEX))
-        if not px.on or not px.playing:
-            msg = ("Nothing is playing on Plex right now." if px.on
-                   else "Connect Plex on the settings page (/settings) to see what's playing.")  # fmt: skip
+        if not playing:
+            msg = (f"Nothing is playing on {' or '.join(s.LABEL for s in servers)} right now." if servers
+                   else "Connect Plex or Jellyfin on the settings page (/settings) to see what's playing.")  # fmt: skip
             body: list[Row | list[Row]] = [*wrapped(msg, "w")]
-            if px.error:
-                body += [text(""), *wrapped(f"Last try failed: {px.error}", "r")]
+            for s in servers:
+                if s.error:
+                    body += [text(""), *wrapped(f"{s.LABEL}: last try failed: {s.error}", "r")]
             return {"page": NOW, "subpages": split("Now Playing", [], body), "fastext": fast}
-        n = len(px.playing)
-        subs = [self._playing(p, px.posters.get(p.thumb), f"{i + 1}/{n}" if n > 1 else "")
-                for i, p in enumerate(px.playing)]  # fmt: skip
+        n = len(playing)
+        subs = [self._playing(p, art, f"{i + 1}/{n}" if n > 1 else "") for i, (p, art) in enumerate(playing)]
         return {"page": NOW, "subpages": subs, "fastext": fast}
 
     @staticmethod
@@ -408,7 +420,7 @@ class Pages:
     def tour(self) -> list[int]:
         """The pages TV mode shows, in order: the index, the weather, then each section."""
         out = [INDEX, *(n for n in (WEATHER, HOME) if self.shown(n))]
-        out += [NOW] if self.shown(NOW) and self.feeds.plex.playing else []
+        out += [NOW] if self.shown(NOW) and (self.feeds.plex.playing or self.feeds.jellyfin.playing) else []
         out += [TV, *(TV + 1 + i for i in range(len(self.tv_channels())))] if self.shown(TV) else []
         for f in self.feeds.feeds:
             out += [f.page, *(f.page + 1 + i for i in range(len(f.stories)))]

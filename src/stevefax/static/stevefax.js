@@ -137,6 +137,7 @@
     return el;
   }
 
+  var brand = document.title;  // the name set on /settings: the server puts it in the title
   function header() {
     var d = new Date(), days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -145,7 +146,7 @@
     var date = days[d.getDay()] + " " + two(d.getDate()) + " " + months[d.getMonth()];
     var row = document.createElement("div");
     row.className = "row";
-    row.append(span(" P" + target + "  ", "w"), span("stevefax " + state.shown + " ", "y"),
+    row.append(span(" P" + target + "  ", "w"), span(pad(brand, 8) + " " + state.shown + " ", "y"),
                span(pad(date + " ", 11), "w"), span(pad(two(d.getHours()) + ":" + two(d.getMinutes()) + "/" + two(d.getSeconds()), 9), "y"));
     return row;
   }
@@ -273,14 +274,14 @@
           if (!keepSub || !res.j.quiz) state.quiz = res.j.quiz ? { phase: "intro" } : null;
           state.data = res.j; state.error = ""; if (!keepSub) state.sub = 0;
         }
-        else { state.data = null; state.error = "Page " + res.j.page + " isn't on stevefax. Try 100."; }
+        else { state.data = null; state.error = "Page " + res.j.page + " isn't on " + brand + ". Try 100."; }
         if (history.replaceState) history.replaceState(null, "", "#" + state.page);
         storyLink.hidden = !(state.data && state.data.link);
         if (state.data && state.data.link) storyLink.href = state.data.link;
         draw(); rotate();
       }, keepSub ? 0 : Math.max(0, 500 - (Date.now() - started)));
     }).catch(function () {
-      clearInterval(roll); state.rolling = false; state.error = "No signal. Is stevefax running?"; state.data = null; draw();
+      clearInterval(roll); state.rolling = false; state.error = "No signal. Is " + brand + " running?"; state.data = null; draw();
     });
   }
 
@@ -376,7 +377,7 @@
       document.querySelectorAll('link[rel="stylesheet"]').forEach(function (l) {
         var c = w.document.createElement("link"); c.rel = "stylesheet"; c.href = l.href; w.document.head.append(c);
       });
-      w.document.title = "stevefax remote";
+      w.document.title = brand + " remote";
       w.document.body.className = "popped-remote";
       w.document.body.append(pad);
       w.document.addEventListener("keydown", onKey);
@@ -449,6 +450,7 @@
     style: function (v) { setStyle(v); }
   };
   function applyScreen(s) {
+    if (s.brand && s.brand !== brand) { brand = s.brand; document.title = brand; draw(); }
     Object.keys(FIX).forEach(function (k) {
       if (s[k] && s[k] !== fixed[k]) FIX[k](s[k]);
       fixed[k] = s[k];
