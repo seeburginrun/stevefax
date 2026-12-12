@@ -16,7 +16,7 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from stevefax.feeds import Feeds
+from stevefax.feeds import SWITCHES, Feeds
 from stevefax.pages import INDEX, Pages, when
 from stevefax.screens import OPTIONS
 
@@ -97,6 +97,13 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
             + "<button>Save</button> <button name=forget value=1>Forget</button></form></td></tr>"
             for name, s in sorted(feeds.screens.screens.items())
         )
+        page_labels = {"weather": "Weather (400)", "tv": "TV listings (600 to 629)", "quiz": "Fastext Quiz (700)",
+                       "home": "Home Assistant (800)", "now": "Now Playing (850)"}  # fmt: skip
+        page_ticks = "".join(
+            f"<label class=check><input type=checkbox name=on value={k}{tick(feeds.page_on(k))}>"
+            f" {page_labels[k]}</label>"
+            for k in SWITCHES
+        )
         host = html.escape(request.headers.get("host", "stevefax:8750"))
         return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1"><title>stevefax settings</title>
@@ -109,7 +116,8 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
 <p class=warn role=note><strong>No sign-in.</strong> Anyone who can open stevefax can change these settings and
 read the newsflash token. Keep it on your own network and don't open it to the internet.</p>{err}</header>
 <nav class=toc aria-label="Settings sections"><ul>
-<li><a href=#feeds>Feeds</a></li><li><a href=#screens>Screens</a></li><li><a href=#weather>Weather</a></li>
+<li><a href=#feeds>Feeds</a></li><li><a href=#pages>Pages</a></li><li><a href=#screens>Screens</a></li>
+<li><a href=#weather>Weather</a></li>
 <li><a href=#tv>TV listings</a></li><li><a href=#home-assistant>Home Assistant</a></li>
 <li><a href=#plex>Plex</a></li><li><a href=#newsflash>Newsflash</a></li></ul></nav>
 <main>
@@ -125,6 +133,13 @@ read the newsflash token. Keep it on your own network and don't open it to the i
 <p class=hint>Each feed uses its page for the headlines and the 29 pages after it for its stories,
 so leave 30 pages between feeds. stevefax fetches feeds every 5 minutes.</p>
 <form method=post action=/settings/refresh><button>Fetch all feeds now</button></form>
+</section>
+<section id=pages><h2>Pages</h2>
+<form method=post action=/settings/pages class=add>
+{page_ticks}
+<button>Save</button></form>
+<p class=hint>A page that's off disappears from the index, the Fastext keys and TV mode, and its
+number shows nothing. Home Assistant and Plex also stop being asked while their page is off.</p>
 </section>
 <section id=screens><h2>Screens</h2>
 <p class=hint>Name a screen in its address, such as <code>/?screen=kitchen</code>. Browsers without
@@ -201,6 +216,14 @@ An empty text clears it.</p>
             return RedirectResponse(f"/settings?error={quote(err)}", status_code=303)
         await feeds.refresh()
         return RedirectResponse("/settings#feeds", status_code=303)
+
+    @app.post("/settings/pages")
+    async def pages_settings(request: Request):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        ticked = set((await request.form()).getlist("on"))
+        feeds.set_switches({name: name in ticked for name in SWITCHES})
+        return RedirectResponse("/settings#pages", status_code=303)
 
     @app.post("/settings/remove")
     async def remove(request: Request, page: int = Form()):

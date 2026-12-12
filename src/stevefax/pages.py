@@ -25,8 +25,10 @@ TV = 600
 QUIZ = 700
 HOME = 800
 NOW = 850
+TV_LAST = 629  # TV owns 600-629: the listings and a page per channel
 
 Row = dict[str, Any]
+SWITCHED = {WEATHER: "weather", TV: "tv", QUIZ: "quiz", HOME: "home", NOW: "now"}  # page -> its switch
 
 
 def text(t: str, fg: str = "w", bg: str = "k") -> Row:
@@ -127,8 +129,22 @@ class Pages:
         g = self.feeds.tv.guide.channels
         return [c for c in self.feeds.tv.channels if c in g]
 
+    def shown(self, n: int) -> bool:
+        """Whether the index, the Fastext keys and TV mode offer page n: switched on and set up.
+        A page that's on but not set up still answers its number, with a note on setting it up."""
+        f = self.feeds
+        if n in SWITCHED and not f.page_on(SWITCHED[n]):
+            return False
+        return {WEATHER: bool(f.weather.place), TV: bool(f.tv.country), HOME: f.home.on, NOW: f.plex.on}.get(n, True)
+
+    def fast(self, *links: tuple[str, int]) -> list[tuple[str, int]]:
+        """The first four of ``links`` that are shown, then Index for any keys left."""
+        out = [link for link in links if self.shown(link[1])][:4]
+        return out + [("Index", INDEX)] * (4 - len(out))
+
     def numbers(self) -> list[int]:
-        out = [INDEX, WEATHER, TV, QUIZ, HOME, NOW, *(TV + 1 + i for i in range(len(self.tv_channels())))]
+        out = [INDEX, *(n for n in SWITCHED if self.shown(n))]
+        out += [TV + 1 + i for i in range(len(self.tv_channels()))] if self.shown(TV) else []
         for f in self.feeds.feeds:
             out += [f.page, *(f.page + 1 + i for i in range(len(f.stories)))]
         return sorted(set(out))
@@ -147,6 +163,9 @@ class Pages:
         return fs[(i + 1) % len(fs)], fs[i - 1]
 
     def page(self, n: int) -> dict[str, Any] | None:
+        switch = "tv" if TV <= n <= TV_LAST else SWITCHED.get(n)
+        if switch and not self.feeds.page_on(switch):
+            return None  # switched off on /settings
         if n == INDEX:
             return self.index()
         if n == WEATHER:
@@ -175,10 +194,8 @@ class Pages:
         if fs:
             rows += [r for i, s in enumerate(fs[0].stories[:4]) for r in entry(s.title, fs[0].page + 1 + i)]
         rows += [text(""), text(" SECTIONS", "y")]
-        extra = [("Weather", WEATHER), ("Quiz", QUIZ)] + ([("TV", TV)] if self.feeds.tv.country else [])
-        extra += [("Home", HOME)] if self.feeds.home.on else []
-        extra += [("Now Playing", NOW)] if self.feeds.plex.on else []
-        sections = sorted([(f.name, f.page) for f in fs] + extra, key=lambda s: s[1])
+        extra = [("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ), ("Home", HOME), ("Now Playing", NOW)]
+        sections = sorted([(f.name, f.page) for f in fs] + [e for e in extra if self.shown(e[1])], key=lambda s: s[1])
         rows += [
             {
                 "go": page,
@@ -190,8 +207,7 @@ class Pages:
             for name, page in sections
         ]
         feeds = [(f.name, f.page) for f in fs]
-        fast = [*feeds[:2], ("Weather", WEATHER), *feeds[2:3]]
-        fast += [("Index", INDEX)] * (4 - len(fast))
+        fast = self.fast(*feeds[:2], ("Weather", WEATHER), *feeds[2:])
         return {"page": INDEX, "subpages": split("stevefax", [], rows, top=logo()), "fastext": fast}
 
     def weather(self) -> dict[str, Any]:
@@ -248,8 +264,8 @@ class Pages:
         return {"page": WEATHER, "subpages": split("Weather", [], rows), "fastext": fast}
 
     def _tv_fast(self) -> list[tuple[str, int]]:
-        fs = self.feeds.feeds
-        return [*((f.name, f.page) for f in fs[:2]), ("Weather", WEATHER), ("Index", INDEX)]
+        fs = [(f.name, f.page) for f in self.feeds.feeds]
+        return self.fast(*fs[:2], ("Weather", WEATHER), *fs[2:3], ("Index", INDEX))
 
     def listings(self) -> dict[str, Any]:
         tv = self.feeds.tv
@@ -301,7 +317,7 @@ class Pages:
         return {
             "page": n,
             "subpages": split(name, [], body),
-            "fastext": [("Next", following), ("TV", TV), ("Weather", WEATHER), ("Index", INDEX)],
+            "fastext": self.fast(("Next", following), ("TV", TV), ("Weather", WEATHER), ("Index", INDEX)),
         }
 
     def quiz(self) -> dict[str, Any]:
@@ -321,13 +337,13 @@ class Pages:
             "page": QUIZ,
             "quiz": True,
             "subpages": split("Fastext Quiz", [], rows),
-            "fastext": [("Start", QUIZ), ("TV", TV), ("Weather", WEATHER), ("Index", INDEX)],
+            "fastext": self.fast(("Start", QUIZ), ("TV", TV), ("Weather", WEATHER), ("Index", INDEX)),
         }
 
     def home(self) -> dict[str, Any]:
         """Home Assistant: each chosen entity's name and state, two columns."""
         h = self.feeds.home
-        fast = [("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ), ("Index", INDEX)]
+        fast = self.fast(("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ), ("Playing", NOW), ("Index", INDEX))
         if not h.on:
             body: list[Row | list[Row]] = [
                 *wrapped("Connect Home Assistant on the settings page (/settings) to see your home here.", "w")
@@ -353,8 +369,7 @@ class Pages:
     def now_playing(self) -> dict[str, Any]:
         """Plex: one subpage for each thing playing, its poster in block graphics on the left."""
         px = self.feeds.plex
-        fast = [("Home", HOME) if self.feeds.home.on else ("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ),
-                ("Index", INDEX)]  # fmt: skip
+        fast = self.fast(("Home", HOME), ("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ), ("Index", INDEX))
         if not px.on or not px.playing:
             msg = ("Nothing is playing on Plex right now." if px.on
                    else "Connect Plex on the settings page (/settings) to see what's playing.")  # fmt: skip
@@ -392,8 +407,9 @@ class Pages:
 
     def tour(self) -> list[int]:
         """The pages TV mode shows, in order: the index, the weather, then each section."""
-        out = [INDEX, WEATHER, *([HOME] if self.feeds.home.on else []), *([NOW] if self.feeds.plex.playing else []), TV]
-        out += [TV + 1 + i for i in range(len(self.tv_channels()))]
+        out = [INDEX, *(n for n in (WEATHER, HOME) if self.shown(n))]
+        out += [NOW] if self.shown(NOW) and self.feeds.plex.playing else []
+        out += [TV, *(TV + 1 + i for i in range(len(self.tv_channels())))] if self.shown(TV) else []
         for f in self.feeds.feeds:
             out += [f.page, *(f.page + 1 + i for i in range(len(f.stories)))]
         return out

@@ -50,6 +50,7 @@ class Home:
         self.states: list[State] = []
         self.error = ""
         self.fetched = ""
+        self.enabled = True  # the page's switch on /settings: off stops the polling too
 
     def _read(self) -> dict[str, Any]:
         return settings.read(self.file)
@@ -63,7 +64,8 @@ class Home:
 
     @property
     def on(self) -> bool:
-        return bool(self.url and self.token and self.entities)
+        """Set up and switched on."""
+        return bool(self.url and self.token and self.entities) and self.enabled
 
     def configure(self, url: str, token: str, entities: list[str]) -> str | None:
         """Keep the settings; an empty token keeps the one already saved. An error, or None."""

@@ -86,6 +86,7 @@ class Plex:
         self.seen: set[str] | None = None  # None until the first look, so nothing already on is announced
         self.playing: list[Playing] = []
         self.posters: dict[str, list[list[dict[str, str]]]] = {}
+        self.enabled = True  # the page's switch on /settings: off stops the polling too
         self.error = ""
 
     def _read(self) -> dict[str, Any]:
@@ -93,7 +94,8 @@ class Plex:
 
     @property
     def on(self) -> bool:
-        return bool(self.url and self.token)
+        """Set up and switched on."""
+        return bool(self.url and self.token) and self.enabled
 
     def configure(self, url: str, token: str, announce: bool = True) -> str | None:
         """Keep the settings; an empty token keeps the one already saved. An error, or None."""

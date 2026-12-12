@@ -5,7 +5,7 @@ from pathlib import Path
 
 import httpx
 
-from stevefax.feeds import Feeds, validate
+from stevefax.feeds import Feeds, Story, validate
 from stevefax.mosaic import FULL, LEFT, RIGHT, cell, encode, word
 from stevefax.pages import Pages
 from stevefax.tv import parse as parse_guide
@@ -295,3 +295,51 @@ def test_demo_data_makes_fake_pages(tmp_path: Path) -> None:
     pages = Pages(Feeds(tmp_path))
     text = json.dumps(pages.page(100))
     assert "Half-Life 3" in text and 601 in pages.numbers() and "FAKE ONE" in json.dumps(pages.page(601))
+
+
+def test_page_switches(tmp_path: Path) -> None:
+    import asyncio
+
+    from fastapi.testclient import TestClient
+
+    from stevefax.app import create_app
+
+    calls = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(req.url.host)
+        return httpx.Response(200, json=STATES)
+
+    feeds = Feeds(tmp_path, transport=httpx.MockTransport(handler))
+    feeds.feeds = []
+    feeds.add("Games", "https://example.test/games.xml", 630)  # next to TV's 600-629, not part of it
+    feeds.feeds[-1].stories = [Story("A story", "")]
+    assert feeds.home.configure("http://ha:8123", "tok", ["sensor.lounge_temp"]) is None
+    pages = Pages(feeds)
+
+    def sections() -> str:
+        return json.dumps(pages.page(100))
+
+    # every page starts on, but Weather only shows on the index once a town is set
+    assert "QUIZ" in sections() and "HOME" in sections() and "WEATHER" not in sections()
+    assert pages.page(400) is not None  # its number still explains how to set it up
+
+    with TestClient(create_app(tmp_path, start_loop=False, feeds=feeds)) as c:
+        assert "name=on value=quiz checked" in c.get("/settings").text
+        r = c.post("/settings/pages", data={"on": ["weather", "now"]}, follow_redirects=False)
+        assert r.status_code == 303
+        assert c.get("/api/page/700").status_code == 404 and c.get("/api/page/800").status_code == 404
+
+    text = sections()
+    assert "QUIZ" not in text and "HOME" not in text and "TV" not in text
+    assert all(n not in pages.numbers() for n in (600, 700, 800)) and 700 not in pages.tour()
+    assert all(n not in (700, 800) for _, n in pages.page(100)["fastext"])
+    assert pages.page(630) is not None and pages.page(601) is None  # the feed stays, TV's pages go
+
+    async def go() -> None:
+        async with httpx.AsyncClient(transport=feeds.transport) as c:
+            await feeds.home.refresh(c)
+
+    asyncio.run(go())
+    assert calls == []  # Home Assistant isn't asked while its page is off
+    assert Feeds(tmp_path).switches == {"weather": True, "tv": False, "quiz": False, "home": False, "now": True}

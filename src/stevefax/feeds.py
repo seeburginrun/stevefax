@@ -19,9 +19,12 @@ from typing import Any
 import feedparser
 import httpx
 
+from stevefax import settings
+
 log = logging.getLogger(__name__)
 
 RESERVED = {400: 400, 600: 629, 700: 700, 800: 800, 850: 850}  # weather, TV, quiz, home, Plex
+SWITCHES = ("weather", "tv", "quiz", "home", "now")  # the pages /settings can turn off
 STORIES = 29  # pages after the feed's index page: 101 is the index, 102-130 the stories
 MAX_BYTES = 3 * 1024 * 1024
 REFRESH_S = 300
@@ -121,7 +124,20 @@ class Feeds:
 
         self.screens = Screens(data)
         self.flash: dict[str, Any] = {}  # the newsflash on every screen: id, title, text, until
+        self.switches: dict[str, bool] = {}
+        self.set_switches(settings.read(data / "settings.json").get("pages") or {}, save=False)
         self.plex.on_start = lambda title, text: self.set_flash(title, text, 20)
+
+    def page_on(self, name: str) -> bool:
+        """Whether a page's switch on /settings is on (every page starts on)."""
+        return self.switches.get(name, True)
+
+    def set_switches(self, switches: dict[str, bool], save: bool = True) -> None:
+        """Turn pages on or off. An integration that's off stops fetching, too."""
+        self.switches = {name: bool(switches.get(name, True)) for name in SWITCHES}
+        self.home.enabled, self.plex.enabled = self.page_on("home"), self.page_on("now")
+        if save:
+            settings.update(self.data / "settings.json", pages=self.switches)
 
     def set_flash(self, title: str, text: str, seconds: int) -> None:
         """Show a newsflash on every screen for ``seconds``; an empty text clears it."""
@@ -209,8 +225,11 @@ class Feeds:
             transport=self.transport,
             headers={"User-Agent": "stevefax/0.1 (RSS reader)"},
         ) as client:
-            jobs = [*(self.fetch(client, f) for f in list(self.feeds)), self.weather.refresh(client)]
-            await asyncio.gather(*jobs, self.tv.refresh(client), self.quiz.refresh(client))
+            jobs = [self.fetch(client, f) for f in list(self.feeds)]
+            jobs += [self.weather.refresh(client)] if self.page_on("weather") else []
+            jobs += [self.tv.refresh(client)] if self.page_on("tv") else []
+            jobs += [self.quiz.refresh(client)] if self.page_on("quiz") else []
+            await asyncio.gather(*jobs)
         self.save_cache()
 
     async def loop(self) -> None:
