@@ -280,3 +280,18 @@ async def test_tv_guide_gzip_bomb_is_refused(tmp_path: Path, monkeypatch) -> Non
     async with httpx.AsyncClient(transport=feeds.transport) as c:
         await feeds.tv.refresh(c, now=datetime.now(UTC), force=True)
     assert feeds.tv.error == "ValueError" and not feeds.tv.guide.channels
+
+
+def test_demo_data_makes_fake_pages(tmp_path: Path) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "demo_data", Path(__file__).parent.parent / "scripts" / "demo_data.py"
+    )
+    assert spec and spec.loader
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+    demo.write(tmp_path)
+    pages = Pages(Feeds(tmp_path))
+    text = json.dumps(pages.page(100))
+    assert "Half-Life 3" in text and 601 in pages.numbers() and "VAPOUR ONE" in json.dumps(pages.page(601))
