@@ -129,7 +129,7 @@ Select **A newsflash on every screen when something starts playing** (on by defa
 Real teletext sets could only change colour a few times per row. stevefax gives each block its
 own two colours, so you can still tell the posters apart.
 
-![A made-up episode on page 850, its poster in block graphics](docs/page-850-now-playing.png)
+![Big Buck Bunny on page 850, its poster in block graphics](docs/page-850-now-playing.png)
 
 ## Newsflash
 
@@ -307,3 +307,6 @@ the public domain (CC0).
 Quiz questions come from [Open Trivia DB](https://opentdb.com/) under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). If stevefax can't reach it, it
 uses a few questions of its own.
+
+The page 850 screenshot shows the poster of [Big Buck Bunny](https://peach.blender.org/)
+(c) copyright Blender Foundation, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
