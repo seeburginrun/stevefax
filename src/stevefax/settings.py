@@ -37,4 +37,5 @@ def write_json(file: Path, data: Any, indent: int | None = None) -> None:
     """Write ``data`` so that readers only ever see the old file or the whole new one."""
     tmp = file.with_name(file.name + ".tmp")
     tmp.write_text(json.dumps(data, indent=indent), encoding="utf-8")
+    tmp.chmod(0o600)  # it holds tokens; docker exec runs with umask 0, which would leave it world-writable
     tmp.replace(file)

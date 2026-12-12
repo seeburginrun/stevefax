@@ -180,9 +180,7 @@ class Feeds:
         return sorted(feeds, key=lambda f: f.page)
 
     def _write(self, name: str, data: Any) -> None:
-        tmp = self.data / f"{name}.tmp"
-        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
-        tmp.replace(self.data / name)
+        settings.write_json(self.data / name, data, indent=1)
 
     def save(self) -> None:
         self.feeds.sort(key=lambda f: f.page)
