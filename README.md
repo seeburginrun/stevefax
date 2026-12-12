@@ -4,7 +4,11 @@ stevefax turns your RSS feeds into teletext pages, like the TV text services of 
 90s. Each feed gets a block of page numbers: its headlines on the first page, then one page per
 story.
 
-![Page 101](docs/page-101.png)
+![The index on page 100](docs/page-100.png)
+
+> [!WARNING]
+> stevefax has no password or sign-in yet. Anyone who can open it can change the feeds and
+> settings, and read the newsflash token. Run it on your own network only. See [Security](#security).
 
 ## Built with
 
@@ -178,8 +182,20 @@ uv run pytest
 | `STEVEFAX_PORT` | `8750` | |
 | `STEVEFAX_HOST` | `0.0.0.0` | |
 
-stevefax has no sign-in, so anyone who can open it can change the settings. Keep it on your own
-network.
+## Security
+
+> [!CAUTION]
+> Don't open stevefax to the internet: no port forward, no public reverse proxy.
+
+| What | Protected by |
+|---|---|
+| Pages, remote and `/settings` | Nothing. Anyone who can open stevefax can use them and change every setting |
+| `POST /api/flash` | A bearer token, but `/settings` shows that token to anyone who opens it |
+| Home Assistant and Plex tokens | Kept in `settings.json` on the server. The settings page never shows them |
+| Connections | Plain HTTP. Put a reverse proxy with HTTPS in front if you need it |
+
+Make the Home Assistant token on a user who isn't an administrator, so a leaked token can only
+read states. The settings page repeats this warning at the top.
 
 ## On Unraid
 
@@ -190,11 +206,33 @@ network.
 Push a version tag (such as `v0.1.0`) and GitHub Actions builds the image
 `ghcr.io/seeburginrun/stevefax`.
 
+## Roadmap
+
+```mermaid
+flowchart TB
+  subgraph done [Shipped]
+    direction LR
+    v1["0.1 RSS pages"] --> v2["0.2 Weather, TV, music, CRT"] --> v3["0.3 Fastext Quiz"]
+    v3 --> v4["0.4 Home Assistant, newsflash, kiosk"] --> v5["0.5 Music styles"]
+    v5 --> v6["0.6 Plex Now Playing"] --> v7["0.7 to 0.8 Screens"]
+    v7 --> v9["0.9 to 0.10 Pop-out remote, settings"] --> v11["0.11 Power key, Steve"]
+  end
+  subgraph next [Planned]
+    direction LR
+    auth["Sign-in for /settings and the API"] --> keep["Newsflash kept across restarts"]
+  end
+  done --> next
+```
+
+Sign-in comes first. Until then, read [Security](#security).
+
 ## TV listings
 
 stevefax reads the free XMLTV guides from [epgshare01](https://epgshare01.online/) every 3
 hours. Pick channels on the settings page by the guide's own names, such as `BBC One Lon HD`.
 The page lists every name. The guide has one schedule per region, not per county.
+
+![A channel's day on page 601, with the CRT filter on](docs/page-601-crt.png)
 
 ## Credits
 

@@ -88,3 +88,24 @@ def test_app_pages_and_settings(tmp_path: Path) -> None:
         c.post("/settings/remove", data={"page": "201"})
         assert not any(f.page == 201 for f in feeds.feeds)
         assert "<script" not in c.get("/settings?error=<script>").text
+
+
+def test_parse_drops_links_that_are_not_web_addresses() -> None:
+    body = RSS.replace(b"https://example.test/1", b"javascript:alert(1)")
+    assert parse(body)[0].link == ""
+    assert parse(RSS)[0].link == "https://example.test/1"
+
+
+def test_damaged_settings_are_set_aside_and_others_kept(tmp_path: Path) -> None:
+    from stevefax import settings
+
+    f = tmp_path / "settings.json"
+    f.write_text("{ half a fi", encoding="utf-8")
+    assert settings.read(f) == {}
+    assert (tmp_path / "settings.json.bad").read_text(encoding="utf-8") == "{ half a fi"
+    settings.update(f, tv={"country": "GB"})
+    settings.update(f, plex={"url": ""})
+    assert settings.read(f) == {"tv": {"country": "GB"}, "plex": {"url": ""}}
+    assert not (tmp_path / "settings.json.tmp").exists()
+    f.write_text("{ broken", encoding="utf-8")
+    Feeds(tmp_path)  # starts with defaults instead of failing

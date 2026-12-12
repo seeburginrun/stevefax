@@ -1,6 +1,6 @@
 [project]
 name = "stevefax"
-version = "0.11.0"
+version = "0.11.1"
 description = "Teletext-style pages from your RSS feeds"
 requires-python = ">=3.12"
 dependencies = [

@@ -2,10 +2,10 @@
 ahead, with regional channels such as "BBC One Lon HD"). The guide is fetched every 3 hours;
 only the chosen channels' programmes are kept."""
 
-import gzip
 import json
 import logging
 import xml.etree.ElementTree as ET
+import zlib
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+
+from stevefax import settings
 
 log = logging.getLogger(__name__)
 
@@ -102,7 +104,7 @@ class Listings:
     def __init__(self, data: Path) -> None:
         self.file = data / "settings.json"
         self.cache = data / "tv.json"
-        s = json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {}
+        s = settings.read(self.file)
         tv = s.get("tv") or {}
         self.country: str = tv.get("country", "GB")
         self.channels: list[str] = tv.get("channels") or DEFAULT_CHANNELS.get(self.country, [])
@@ -125,9 +127,7 @@ class Listings:
             self.guide = Guide()
         self.country = country
         self.channels = chans or DEFAULT_CHANNELS.get(country, [])
-        s = json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {}
-        s["tv"] = {"country": self.country, "channels": self.channels}
-        self.file.write_text(json.dumps(s, indent=1), encoding="utf-8")
+        settings.update(self.file, tv={"country": self.country, "channels": self.channels})
         self.guide.fetched = ""  # fetch again with the new channels
         return None
 
@@ -146,12 +146,13 @@ class Listings:
                     body += chunk
                     if len(body) > MAX_GZ:
                         raise ValueError("guide is larger than 30 MB")
-            xml = gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
+            # unpack at most MAX_XML + 1 bytes, so a small "gzip bomb" can't fill the memory
+            xml = zlib.decompressobj(wbits=31).decompress(body, MAX_XML + 1) if body[:2] == b"\x1f\x8b" else body
             if len(xml) > MAX_XML:
                 raise ValueError("guide is too large")
             self.guide, self.error = parse(xml, self.channels, now), ""
-            self.cache.write_text(json.dumps(asdict(self.guide)), encoding="utf-8")
-        except (httpx.HTTPError, ValueError, OSError, ET.ParseError) as e:
+            settings.write_json(self.cache, asdict(self.guide))
+        except (httpx.HTTPError, ValueError, OSError, ET.ParseError, zlib.error) as e:
             self.error = type(e).__name__
             log.warning("tv listings: %s", self.error)
 

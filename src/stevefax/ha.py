@@ -7,7 +7,6 @@ States are read from HA's REST API (``GET /api/states``) every 30 seconds.
 """
 
 import asyncio
-import json
 import logging
 import re
 import secrets
@@ -18,6 +17,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
+
+from stevefax import settings
 
 log = logging.getLogger(__name__)
 
@@ -51,13 +52,14 @@ class Home:
         self.fetched = ""
 
     def _read(self) -> dict[str, Any]:
-        return json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {}
+        return settings.read(self.file)
 
     def _save(self) -> None:
-        s = self._read()
-        s["ha"] = {"url": self.url, "token": self.token, "entities": self.entities}
-        s["flash_token"] = self.flash_token
-        self.file.write_text(json.dumps(s, indent=1), encoding="utf-8")
+        settings.update(
+            self.file,
+            ha={"url": self.url, "token": self.token, "entities": self.entities},
+            flash_token=self.flash_token,
+        )
 
     @property
     def on(self) -> bool:

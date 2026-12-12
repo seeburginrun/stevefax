@@ -2,11 +2,12 @@
 and asks every few seconds whether to show its remote control and its other buttons. The
 settings page switches them for each screen; with both off the screen is in kiosk mode."""
 
-import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from stevefax import settings
 
 NAME = re.compile(r"^[a-z0-9-]{1,30}$")
 #: what else the settings page can fix for a screen; "" (or missing) leaves it to the screen
@@ -27,12 +28,10 @@ class Screens:
         self.seen: dict[str, str] = {}  # name -> ISO time, this run only
 
     def _read(self) -> dict[str, Any]:
-        return json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {}
+        return settings.read(self.file)
 
     def _save(self) -> None:
-        s = self._read()
-        s["screens"] = self.screens
-        self.file.write_text(json.dumps(s, indent=1), encoding="utf-8")
+        settings.update(self.file, screens=self.screens)
 
     def check_in(self, name: str, kiosk: bool) -> dict[str, Any]:
         """What a screen shows; a new one starts as its address asks (``?kiosk=1``: nothing)."""

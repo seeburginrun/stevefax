@@ -68,7 +68,10 @@ def parse(body: bytes) -> list[Story]:
             continue
         when = e.get("published_parsed") or e.get("updated_parsed")
         published = datetime(*when[:6], tzinfo=UTC).isoformat() if when else ""
-        out.append(Story(title, clean(e.get("summary", "")), e.get("link", ""), published))
+        link = e.get("link", "")
+        if not link.startswith(("https://", "http://")):
+            link = ""  # a feed could send javascript: links, and the screen puts this on "Full story"
+        out.append(Story(title, clean(e.get("summary", "")), link, published))
     return out[:STORIES]
 
 

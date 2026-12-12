@@ -214,6 +214,9 @@ window.SteveMusic = (function () {
   }
 
   function schedule() {
+    // a background tab runs this timer about once a second: drop the notes that are already
+    // late rather than play them all at once
+    if (next < ctx.currentTime) next = ctx.currentTime + 0.05;
     while (next < ctx.currentTime + 0.2) { play(next); advance(); }
   }
 

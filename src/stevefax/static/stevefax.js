@@ -380,7 +380,10 @@
         popButton.setAttribute("aria-pressed", "false"); popButton.textContent = "Pop out";
         fit();
       });
-    }).catch(function () {});
+    }).catch(function (e) {
+      // the browser refused: no click or key press just before, or a page that isn't HTTPS
+      console.warn("stevefax: pop-out refused:", e && e.message);
+    });
   }
   document.addEventListener("click", function (e) {
     if (closeFlash()) { e.stopPropagation(); e.preventDefault(); return; }

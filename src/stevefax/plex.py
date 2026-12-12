@@ -6,7 +6,6 @@ seconds; each poster is fetched once, small, through Plex's own image resizer.
 """
 
 import asyncio
-import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -18,6 +17,7 @@ from urllib.parse import urlsplit
 import httpx
 from PIL import Image
 
+from stevefax import settings
 from stevefax.mosaic import picture
 
 log = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ class Plex:
         self.error = ""
 
     def _read(self) -> dict[str, Any]:
-        return json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {}
+        return settings.read(self.file)
 
     @property
     def on(self) -> bool:
@@ -107,9 +107,7 @@ class Plex:
         self.token = token.strip() or self.token
         if not url:
             self.token, self.playing = "", []  # turning it off forgets the token
-        s = self._read()
-        s["plex"] = {"url": self.url, "token": self.token, "announce": self.announce}
-        self.file.write_text(json.dumps(s, indent=1), encoding="utf-8")
+        settings.update(self.file, plex={"url": self.url, "token": self.token, "announce": self.announce})
         return None
 
     async def refresh(self, client: httpx.AsyncClient) -> None:

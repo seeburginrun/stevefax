@@ -40,6 +40,8 @@ section:first-child { border-top: 0; }
 .where { color: var(--c); margin: 4px 0 16px; }
 .hint { color: var(--ink-2); max-width: 64ch; }
 .err { color: var(--r); }
+/* the security notice: boxed in teletext yellow, so it reads before the sections */
+.warn { max-width: 64ch; margin: 16px 0 0; padding: 8px 16px; border: 1px solid var(--y); border-radius: 8px; background: var(--field); }
 code { font: 15px/1.4 var(--font-code); color: var(--w); overflow-wrap: anywhere; }
 a { color: var(--c); text-underline-offset: 3px; }
 a:hover { color: var(--w); }

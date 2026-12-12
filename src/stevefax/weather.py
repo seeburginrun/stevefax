@@ -10,6 +10,8 @@ from typing import Any
 
 import httpx
 
+from stevefax import settings
+
 log = logging.getLogger(__name__)
 
 GEOCODE = "https://geocoding-api.open-meteo.com/v1/search"
@@ -83,7 +85,7 @@ class Weather:
     def __init__(self, data: Path) -> None:
         self.file = data / "settings.json"
         self.cache = data / "weather.json"
-        s = json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {}
+        s = settings.read(self.file)
         self.place: dict[str, Any] | None = s.get("weather")
         self.forecast: Forecast | None = None
         self.error = ""
@@ -116,9 +118,7 @@ class Weather:
         return None
 
     def _save(self) -> None:
-        s = json.loads(self.file.read_text(encoding="utf-8")) if self.file.exists() else {}
-        s["weather"] = self.place
-        self.file.write_text(json.dumps(s, indent=1), encoding="utf-8")
+        settings.update(self.file, weather=self.place)
 
     async def refresh(self, client: httpx.AsyncClient) -> None:
         if not self.place:
@@ -133,7 +133,7 @@ class Weather:
             r.raise_for_status()
             self.forecast, self.error = parse(r.json()), ""
             c = asdict(self.forecast)
-            self.cache.write_text(json.dumps(c), encoding="utf-8")
+            settings.write_json(self.cache, c)
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
             self.error = type(e).__name__
             log.warning("weather: %s", self.error)

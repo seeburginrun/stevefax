@@ -102,7 +102,9 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
 <meta name=description content="Settings for stevefax: feeds, screens, weather, TV listings, Home Assistant and Plex.">
 <link rel=icon href=/static/favicon.svg type=image/svg+xml>
 <link rel=stylesheet href=/static/settings.css></head><body><div class=wrap>
-<header><h1>stevefax settings</h1><p><a href=/>Back to the pages</a></p>{err}</header>
+<header><h1>stevefax settings</h1><p><a href=/>Back to the pages</a></p>
+<p class=warn role=note><strong>No sign-in yet.</strong> Anyone who can open stevefax can change these settings and
+read the newsflash token. Keep it on your own network and don't open it to the internet.</p>{err}</header>
 <nav class=toc aria-label="Settings sections"><ul>
 <li><a href=#feeds>Feeds</a></li><li><a href=#screens>Screens</a></li><li><a href=#weather>Weather</a></li>
 <li><a href=#tv>TV listings</a></li><li><a href=#home-assistant>Home Assistant</a></li>

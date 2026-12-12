@@ -12,6 +12,8 @@ from urllib.parse import unquote
 
 import httpx
 
+from stevefax import settings
+
 log = logging.getLogger(__name__)
 
 API = "https://opentdb.com/api.php"
@@ -90,9 +92,7 @@ class Quiz:
         seen = {q.q for q in new}
         self.pool = (new + [q for q in self.pool if q.q not in seen])[:POOL]
         self.fetched = now.isoformat()
-        self.file.write_text(
-            json.dumps({"pool": [asdict(q) for q in self.pool], "fetched": self.fetched}), encoding="utf-8"
-        )
+        settings.write_json(self.file, {"pool": [asdict(q) for q in self.pool], "fetched": self.fetched})
 
     def round(self, rng: random.Random | None = None) -> list[dict]:
         """A round: each question with its four answers shuffled and the right one's place."""

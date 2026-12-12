@@ -1,3 +1,4 @@
+import gzip
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -70,7 +71,7 @@ async def test_weather_and_tv_pages(tmp_path: Path) -> None:
         if "open-meteo" in req.url.host:
             return httpx.Response(200, json=FORECAST)
         if "epgshare01" in req.url.host:
-            return httpx.Response(200, content=GUIDE)
+            return httpx.Response(200, content=gzip.compress(GUIDE))  # the guide comes gzipped
         return httpx.Response(404)
 
     feeds = Feeds(tmp_path, transport=httpx.MockTransport(handler))
@@ -268,3 +269,14 @@ def test_screen_options_fixed_from_settings(tmp_path: Path) -> None:
         s = c.get("/api/screen?name=kitchen").json()
         assert s == {"remote": False, "controls": False, "crt": "on", "shape": "fill", "style": "synth"}
         assert "<option selected>synth</option>" in c.get("/settings").text
+
+
+async def test_tv_guide_gzip_bomb_is_refused(tmp_path: Path, monkeypatch) -> None:
+    import stevefax.tv
+
+    monkeypatch.setattr(stevefax.tv, "MAX_XML", 1000)
+    bomb = gzip.compress(b" " * 100_000)  # small packed, too big unpacked
+    feeds = Feeds(tmp_path, transport=httpx.MockTransport(lambda r: httpx.Response(200, content=bomb)))
+    async with httpx.AsyncClient(transport=feeds.transport) as c:
+        await feeds.tv.refresh(c, now=datetime.now(UTC), force=True)
+    assert feeds.tv.error == "ValueError" and not feeds.tv.guide.channels
