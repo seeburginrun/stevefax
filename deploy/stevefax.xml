@@ -15,7 +15,7 @@
   <Overview>Teletext-style pages from your RSS feeds: page numbers, Fastext keys, a ticking clock. Add feeds on its /settings page. No sign-in: LAN only.</Overview>
   <Category>Tools: Other:</Category>
   <WebUI>http://[IP]:[PORT:8750]/</WebUI>
-  <TemplateURL/>
+  <TemplateURL>https://raw.githubusercontent.com/seeburginrun/unraid-templates/main/stevefax.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/seeburginrun/stevefax/main/src/stevefax/static/icon.png</Icon>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <PostArgs/>
