@@ -7,13 +7,15 @@ Run stevefax on your own home network only, and don't open it to the internet.
 - Anyone who can open stevefax can read every page and use the remote.
 - Until you turn on sign-in, anyone who can open stevefax can also change every setting on
   `/settings`, including the feeds, Home Assistant, Plex and Jellyfin.
-- stevefax sends the sign-in password over plain HTTP, so anyone who can watch your network
-  traffic can read it.
+- Until you turn on HTTPS, stevefax sends the sign-in password over plain HTTP, so anyone who
+  can watch your network traffic can read it.
+- In reverse proxy mode, stevefax trusts `X-Forwarded` headers from any address, so keep its port
+  closed to everything but the proxy.
 - After 5 wrong passwords in a minute, sign-in pauses for everyone, so someone on your network
   can keep you out of `/settings` for a while.
 
-stevefax keeps the Home Assistant, Plex, Jellyfin and newsflash tokens in `settings.json` on the server. The settings page shows the newsflash token only to a signed-in browser, and
-never shows the others. HTTPS is on the [roadmap](README.md#roadmap).
+stevefax keeps the Home Assistant, Plex, Jellyfin, Last.fm and newsflash keys in `settings.json` on the server. The settings page shows the newsflash token only to a signed-in browser, and
+never shows the others.
 
 Please don't report these known gaps as vulnerabilities.
 

@@ -18,7 +18,7 @@ DEFAULT = "stevefax"
 NAME = re.compile(r"^[A-Za-z0-9 -]{1,11}$")  # what the logo's 5x7 alphabet can draw, in 40 columns
 MAX_UPLOAD = 5 * 1024 * 1024
 MAX_PIXELS = 40_000_000  # refuse huge images before decoding them
-ICON_PX = 180
+ICON_PX = 512  # the size installed apps ask for
 
 
 class Brand:

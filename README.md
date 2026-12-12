@@ -78,6 +78,8 @@ screen, or beside it on a wide window. **Full story** opens the original article
 |---|---|
 | 100 | Index: the logo, top stories and every section |
 | 400 | Weather for your town |
+| 470 | Horoscopes, one sign a subpage |
+| 480 | Pop charts: your week's top 10 songs and artists, from Last.fm or Libre.fm |
 | 600 | TV: what's on now on each channel. 601 onwards: each channel's next day |
 | 700 | Fastext Quiz: 10 questions a round, answered with the coloured keys |
 | 800 | Home: the Home Assistant entities you choose |
@@ -85,7 +87,7 @@ screen, or beside it on a wide window. **Full story** opens the original article
 | others | Your feeds, each on its own block of pages |
 
 Every page except the index and your feeds has a switch in **Settings > Pages**. A page that's off
-disappears from the index, the Fastext keys and TV mode, and Home Assistant, Plex and Jellyfin stop being
+disappears from the index, the Fastext keys and TV mode, and Home Assistant, Plex, Jellyfin and the pop charts stop being
 asked while their page is off. The index lists a page only once it's set up, so Weather appears
 after you set a town.
 
@@ -96,6 +98,27 @@ hours. Pick channels on the settings page by the guide's own names, such as `BBC
 The page lists every name. The guide has one schedule per region, not per county.
 
 ![A channel's day on page 601, with the CRT filter on](docs/page-601-crt.png)
+
+## Horoscopes
+
+Page 470 shows the day's horoscope for each star sign, one sign a subpage, turning over by itself
+as teletext's did. stevefax writes them itself from its own phrases, so they need no setting up
+and no outside service. Everyone sees the same reading all day, and a new one the next day.
+They're for fun.
+
+## Pop charts
+
+Page 480 shows the songs and artists you played most in the last 7 days, as a top 10, from your
+scrobbles on Last.fm or Libre.fm. On `/settings`, under **Pop charts**, pick the service and enter
+your username:
+
+- **Last.fm** also needs a free API key. Make one at
+  [last.fm/api/account/create](https://www.last.fm/api/account/create).
+- **Libre.fm** needs only your username.
+
+stevefax reads your charts once an hour and keeps the key in `settings.json` on the server. Leave
+the username empty to turn the charts off. Anything that scrobbles works, such as Navidrome, or
+Apple Music through a scrobbling app.
 
 ## Fastext Quiz
 
@@ -200,7 +223,7 @@ main window. Close the small window, or click **Pop in**, to put the remote back
 
 Over plain HTTP the remote opens in a normal pop-up window. Allow pop-ups for stevefax if your
 browser blocks it. Edge and Chrome can float the remote above everything else, but only on an
-HTTPS address, which is on the [roadmap](#roadmap).
+HTTPS address: see [Turn on HTTPS](#turn-on-https).
 
 ## Give it your own name and icon
 
@@ -213,6 +236,14 @@ graphics next to the name and uses it as the browser tab icon. On the logo it's 
 (12 by 9 pixels), so a detailed photo turns into coloured noise: use a simple, bold, square picture,
 such as one shape in a few strong colours. Click
 **Go back to Steve** to remove it.
+
+## Install it as an app
+
+Edge and Chrome can install stevefax as an app with its own window and taskbar or dock icon, using
+your name and icon from **Settings > Name and icon**. Open stevefax over HTTPS (see
+[Turn on HTTPS](#turn-on-https)) and click the install icon in the address bar. On a phone, choose
+**Add to Home Screen**. The app is a window onto your stevefax server, so every device shares the
+same settings.
 
 ## Show stevefax on a TV or spare screen
 
@@ -251,6 +282,28 @@ If you forget the password, turn sign-in off on the server, then set a new one:
 docker exec stevefax stevefax reset-password
 ```
 
+## Turn on HTTPS
+
+HTTPS encrypts the sign-in password and the tokens on your network, and lets Edge and Chrome float
+the pop-out remote. On `/settings`, under **HTTPS**, pick one of these and click **Save**:
+
+| Choice | What you do |
+|---|---|
+| **Your own certificate** | Put the certificate (with its chain) and its key in the `tls` folder in stevefax's data folder (on Unraid, `/mnt/user/appdata/stevefax/tls`), such as Let's Encrypt's `fullchain.pem` and `privkey.pem`, and enter their file names |
+| **A self-signed certificate** | List the names and addresses you open stevefax at, such as `stevefax.local 192.168.1.20`. stevefax makes a certificate valid for 825 days. Download it from the link on the settings page and add it to each phone, computer and kiosk as trusted, or each browser shows a warning |
+| **Behind a reverse proxy** | Point a proxy that does HTTPS, such as Nginx Proxy Manager, Caddy, Traefik or `tailscale serve`, at stevefax. stevefax stays on plain HTTP and trusts the proxy's `X-Forwarded` headers, so keep its port closed to everything but the proxy |
+
+Then click **Restart now**. HTTPS uses the same port as before, so open stevefax at
+`https://<address>:8750`, and change the address on kiosk screens and in Home Assistant's
+`rest_command` (add `verify_ssl: false` for a self-signed certificate).
+
+If a certificate won't load, stevefax starts on plain HTTP and shows why on the settings page. If
+you're locked out, turn HTTPS off on the server and restart the container:
+
+```bash
+docker exec stevefax stevefax https-off
+```
+
 ## Security
 
 > [!CAUTION]
@@ -262,8 +315,8 @@ docker exec stevefax stevefax reset-password
 | `/settings` | A password, once you turn sign-in on. Until then, nothing |
 | Sign-in | A scrypt hash of the password, a signed cookie that lasts 30 days, and a pause after 5 wrong passwords in a minute |
 | `POST /api/flash` | A bearer token. `/settings` shows it only to a signed-in browser |
-| Home Assistant, Plex and Jellyfin tokens | Kept in `settings.json` on the server. The settings page never shows them |
-| Connections | Plain HTTP, so the password crosses your network unencrypted. HTTPS is on the [roadmap](#roadmap); until then, put a reverse proxy with HTTPS in front if you need it |
+| Home Assistant, Plex, Jellyfin and Last.fm keys | Kept in `settings.json` on the server. The settings page never shows them |
+| Connections | Plain HTTP until you [turn on HTTPS](#turn-on-https). Over plain HTTP, the password and tokens cross your network unencrypted |
 
 Make the Home Assistant token on a user who isn't an administrator, so a leaked token can only
 read states. The settings page repeats this warning at the top.
@@ -279,38 +332,29 @@ flowchart TB
     v5 --> v6["0.6 Plex Now Playing"] --> v7["0.7 to 0.8 Screens"]
     v7 --> v9["0.9 to 0.10 Pop-out remote, settings"] --> v11["0.11 Power key, Steve, safer settings"]
     v11 --> v12["0.12 Pop-out window, AGPL-3.0 licence"] --> v13["0.13 An on/off switch for every page"]
-    v13 --> v14["0.14 Sign-in, Jellyfin, your own name and icon"]
-  end
-  subgraph should ["Should have"]
-    direction LR
-    https["HTTPS, and the remote floating on top"] --> daily["Everyday pages: pop charts and horoscopes"]
+    v13 --> v14["0.14 Sign-in, Jellyfin, your own name and icon"] --> v15["0.15 HTTPS, horoscopes, pop charts"]
   end
   subgraph could ["Could have"]
     direction LR
-    games["A games page: Digitiser-style, or a games site's feed"] --> mine["Your own music charts, from Last.fm"]
-    mine --> recipes["Recipe pages, from Mealie"] --> speed["Broadband page, from Speedtest Tracker"]
+    games["A games page: Digitiser-style, or a games site's feed"] --> recipes["Recipe pages, from Mealie"] --> speed["Broadband page, from Speedtest Tracker"]
     speed --> ads["Ad blocking page, from AdGuard Home or Pi-hole"]
   end
-  done --> should --> could
+  done --> could
 ```
 
-The roadmap uses MoSCoW priorities. Should have: it adds a lot. Could have: it's fun if there's time.
+The roadmap uses MoSCoW priorities. Could have: it's fun if there's time.
 
 Every page and integration is optional. Each new one gets a switch in **Settings > Pages**, like the
 existing pages.
 
 | Priority | Planned | Why |
 |---|---|---|
-| Should | HTTPS | Encrypts tokens on the network, and lets Edge and Chrome float the remote above everything |
-| Should | Everyday pages | The pages people checked every morning: the pop charts and horoscopes, beside the news and TV listings stevefax already has |
 | Could | A games page | Either in the spirit of Channel 4's Digitiser, with reviews, surreal humour and recurring characters of stevefax's own (Digitiser and its characters belong to their creators), or headlines from a current games site's RSS feed, each linking to the full story |
-| Could | Your own music charts | A top 10 of the songs and artists you played most this week, like the pop charts but yours. stevefax reads them from your Last.fm scrobbles, with a free Last.fm API key and your username. Navidrome scrobbles to Last.fm itself, and Apple Music can through a scrobbling app, so one source covers both. ListenBrainz could be a second source for people who prefer it |
 | Could | Recipe pages | Tonight's meal from your Mealie meal plan, with the ingredients and method over a few subpages, as teletext's food pages did. Mealie has an API that takes a token |
 | Could | Broadband page | Your latest download, upload and ping from Speedtest Tracker, and the week's speeds as block-graphic bars, like an engineering page |
 | Could | Ad blocking page | Today's queries, the share blocked and the most-blocked sites, from AdGuard Home or Pi-hole. The most-blocked list hints at what people on the network browse, so the page should be easy to turn off |
 
-The roadmap puts security work first. For what stevefax protects now, see
-[Security](#security).
+For what stevefax protects, see [Security](#security).
 
 ## Release
 

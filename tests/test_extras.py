@@ -366,7 +366,15 @@ def test_page_switches(tmp_path: Path) -> None:
 
     asyncio.run(go())
     assert calls == []  # Home Assistant isn't asked while its page is off
-    assert Feeds(tmp_path).switches == {"weather": True, "tv": False, "quiz": False, "home": False, "now": True}
+    assert Feeds(tmp_path).switches == {
+        "weather": True,
+        "stars": False,
+        "charts": False,
+        "tv": False,
+        "quiz": False,
+        "home": False,
+        "now": True,
+    }
 
 
 JELLYFIN_SESSION = {
@@ -447,7 +455,10 @@ def test_name_and_icon(tmp_path: Path) -> None:
         assert "error=" in bad.headers["location"]
         assert c.post("/settings/icon", files={"icon": ("red.png", png.getvalue(), "image/png")}).status_code == 200
         assert 'href="/icon.png?v=' in c.get("/").text and 'href="/icon.png?v=' in c.get("/settings").text
-        assert Image.open(io.BytesIO(c.get("/icon.png").content)).size == (180, 180)
+        assert Image.open(io.BytesIO(c.get("/icon.png").content)).size == (512, 512)
+        m = c.get("/manifest.webmanifest").json()
+        assert m["name"] == "Burgin Text" and m["icons"][0]["src"].startswith("/icon.png?v=")
+        assert m["display"] == "standalone" and '<link rel="manifest"' in c.get("/").text
         logo = c.get("/api/page/100").json()["subpages"][0][:3]
         assert logo[0]["cells"][1]["bg"] == "r"  # the red picture, where Steve was
         assert all(sum(len(cell["t"]) for cell in r["cells"]) == 40 for r in logo)
@@ -503,3 +514,115 @@ def test_sign_in_for_settings(tmp_path: Path, monkeypatch) -> None:
     app_module.main()
     with TestClient(create_app(tmp_path, start_loop=False)) as c:
         assert "No sign-in" in c.get("/settings").text
+
+
+def test_https_choices(tmp_path: Path, monkeypatch) -> None:
+    import ssl
+    import sys
+
+    from fastapi.testclient import TestClient
+
+    from stevefax import app as app_module
+    from stevefax.app import create_app
+    from stevefax.tls import TLS
+
+    t = TLS(tmp_path)
+    assert t.start() == ("off", {}, "")
+    assert t.configure("sideways", "", "", "") is not None
+    assert "can't find" in (t.configure("own", "fullchain.pem", "privkey.pem", "") or "")
+    assert t.configure("own", "../settings.json", "privkey.pem", "") is not None  # only files in the tls folder
+    assert t.configure("self", "", "", "") is not None  # needs a name
+    assert t.configure("self", "", "", "bad_name!") is not None
+    assert t.configure("self", "", "", "stevefax.local, 192.168.1.20") is None
+    mode, args, err = t.start()
+    assert mode == "self" and not err
+    ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(args["ssl_certfile"], args["ssl_keyfile"])
+    first = (tmp_path / "tls" / "self-signed.pem").read_bytes()
+    assert t.configure("self", "", "", "stevefax.local 192.168.1.20") is None
+    assert (tmp_path / "tls" / "self-signed.pem").read_bytes() == first  # same names: same certificate
+    # your own certificate: here, copies of the self-signed one
+    (tmp_path / "tls" / "fullchain.pem").write_bytes(first)
+    (tmp_path / "tls" / "privkey.pem").write_bytes((tmp_path / "tls" / "self-signed-key.pem").read_bytes())
+    assert t.configure("own", "", "", "") is None and t.start()[0] == "own"
+    (tmp_path / "tls" / "privkey.pem").write_text("broken")
+    mode, args, err = t.start()
+    assert mode == "off" and args == {} and "plain HTTP" in err  # a broken certificate falls back to HTTP
+    assert t.configure("proxy", "", "", "") is None
+    assert t.start() == ("proxy", {"proxy_headers": True, "forwarded_allow_ips": "*"}, "")
+    with TestClient(create_app(tmp_path, start_loop=False, running=("off", err))) as c:
+        page = c.get("/settings").text
+        assert "Running now: Off" in page and "plain HTTP" in page and "Restart now" in page
+        assert c.get("/certificate.pem").text.startswith("-----BEGIN CERTIFICATE-----")
+        assert (
+            "error="
+            in c.post("/settings/https", data={"mode": "own", "cert": "nope.pem"}, follow_redirects=False).headers[
+                "location"
+            ]
+        )
+    monkeypatch.setenv("STEVEFAX_DATA", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["stevefax", "https-off"])
+    app_module.main()
+    assert t.start() == ("off", {}, "")
+
+
+def test_horoscopes(tmp_path: Path) -> None:
+    from datetime import date
+
+    from stevefax.stars import SIGNS, reading
+
+    day = date(2026, 12, 12)
+    assert reading(0, day) == reading(0, day)  # the same all day
+    assert len({reading(0, date(2026, 12, d)).text for d in range(1, 15)}) > 5  # and new most days
+    page = Pages(Feeds(tmp_path)).stars(day)
+    assert page["page"] == 470 and len(page["subpages"]) == len(SIGNS) == 12
+    for sub in page["subpages"]:
+        lines = ["".join(c["t"] for c in r["cells"]) for r in sub]
+        assert all(len(s) == 40 for s in lines[1:]) and sum(2 if r.get("dh") else 1 for r in sub) <= 22
+    lines = ["".join(c["t"] for c in r["cells"]) for r in page["subpages"][8]]
+    assert "SAGITTARIUS" in lines[2] and "22 Nov to 21 Dec" in lines[3]
+    assert validate("Stars", "https://example.com/rss", 450, []) is not None  # 451-479 would cover 470
+
+
+def test_pop_charts(tmp_path: Path) -> None:
+    import asyncio
+
+    asked: list[httpx.URL] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        asked.append(req.url)
+        m = req.url.params["method"]
+        if req.url.params["api_key"] == "f" * 32:
+            return httpx.Response(403, json={"error": 10, "message": "Invalid API key"})
+        if m == "user.gettoptracks":
+            tracks = [
+                {"name": f"Song {i}", "playcount": str(20 - i), "artist": {"name": f"Band {i}"}} for i in range(12)
+            ]
+            return httpx.Response(200, json={"toptracks": {"track": tracks}})
+        return httpx.Response(200, json={"topartists": {"artist": {"name": "Only Band", "playcount": "1"}}})
+
+    feeds = Feeds(tmp_path, transport=httpx.MockTransport(handler))
+    c = feeds.charts
+    assert not c.on and "Connect Last.fm" in json.dumps(Pages(feeds).charts())
+    assert c.configure("lastfm", "sam", "") is not None  # Last.fm needs a key
+    assert c.configure("lastfm", "bad name!", "a" * 32) is not None
+    assert c.configure("lastfm", "sam", "not-a-key") is not None
+
+    async def go() -> None:
+        async with httpx.AsyncClient(transport=feeds.transport) as client:
+            await c.refresh(client, force=True)
+
+    assert c.configure("lastfm", "sam", "f" * 32) is None
+    asyncio.run(go())
+    assert c.error == "ValueError: Invalid API key" and "f" * 32 not in c.error
+    assert c.configure("librefm", "sam", "") is None  # Libre.fm: no key needed, and the old one is kept
+    asyncio.run(go())
+    assert not c.error and asked[-1].host == "libre.fm" and asked[-1].params["period"] == "7day"
+    assert len(c.tracks) == 10 and c.artists[0].name == "Only Band"  # one artist comes back bare
+    page = Pages(feeds).page(480)
+    assert page is not None and len(page["subpages"]) >= 2
+    lines = ["".join(cell["t"] for cell in r["cells"]) for sub in page["subpages"] for r in sub]
+    assert all(len(s) == 40 for s in lines if not s.startswith(" TOP"))
+    assert any(s.startswith("  1 Song 0") and s.endswith("20 plays ") for s in lines)
+    assert any("1 play " in s for s in lines)
+    feeds.set_switches({"charts": False})
+    assert not c.on and Pages(feeds).page(480) is None

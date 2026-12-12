@@ -1,6 +1,6 @@
 [project]
 name = "stevefax"
-version = "0.14.1"
+version = "0.15.0"
 description = "Teletext-style pages from your RSS feeds"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
@@ -12,6 +12,7 @@ dependencies = [
     "feedparser>=6.0",
     "python-multipart>=0.0.9",
     "pillow>=11",
+    "cryptography>=43",
 ]
 
 [project.scripts]
