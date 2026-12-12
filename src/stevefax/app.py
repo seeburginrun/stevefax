@@ -5,6 +5,7 @@ import contextlib
 import html
 import os
 import secrets
+import signal
 import time
 from collections.abc import AsyncIterator
 from importlib.metadata import version
@@ -18,17 +19,23 @@ from fastapi.staticfiles import StaticFiles
 
 from stevefax.auth import COOKIE, SESSION_S, Auth
 from stevefax.brand import MAX_UPLOAD
+from stevefax.charts import SERVICES as CHART_SERVICES
 from stevefax.feeds import SWITCHES, Feeds
 from stevefax.pages import INDEX, Pages, when
 from stevefax.screens import OPTIONS
+from stevefax.tls import MODES, TLS
 
 STATIC = Path(__file__).parent / "static"
 
 
-def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = None) -> FastAPI:
+def create_app(
+    data: Path, *, start_loop: bool = True, feeds: Feeds | None = None, running: tuple[str, str] = ("off", "")
+) -> FastAPI:
+    """``running``: the HTTPS mode stevefax started with, and why it fell back to HTTP if it did."""
     feeds = feeds or Feeds(data)
     pages = Pages(feeds)
     auth = Auth(data)
+    tls = TLS(data)
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -129,6 +136,26 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
     async def screen() -> str:
         return with_brand((STATIC / "index.html").read_text(encoding="utf-8"))
 
+    @app.get("/manifest.webmanifest")
+    async def manifest() -> JSONResponse:
+        """What a browser needs to install stevefax as an app: its name, icon and a window of its own."""
+        icon = "/static/icon.png"
+        if feeds.brand.has_icon:
+            icon = f"/icon.png?v={int(feeds.brand.icon_file.stat().st_mtime)}"
+        name = feeds.brand.name
+        body = {
+            "name": name,
+            "short_name": name,
+            "description": "Teletext pages from your feeds and your home.",
+            "start_url": "/",
+            "scope": "/",
+            "display": "standalone",
+            "background_color": "#000000",
+            "theme_color": "#000000",
+            "icons": [{"src": icon, "sizes": "512x512", "type": "image/png"}],
+        }
+        return JSONResponse(body, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
+
     @app.get("/icon.png")
     async def icon() -> FileResponse:
         if feeds.brand.has_icon:
@@ -184,7 +211,8 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
             + "<button>Save</button> <button name=forget value=1>Forget</button></form></td></tr>"
             for name, s in sorted(feeds.screens.screens.items())
         )
-        page_labels = {"weather": "Weather (400)", "tv": "TV listings (600 to 629)", "quiz": "Fastext Quiz (700)",
+        page_labels = {"weather": "Weather (400)", "stars": "Horoscopes (470)", "charts": "Pop Charts (480)",
+                       "tv": "TV listings (600 to 629)", "quiz": "Fastext Quiz (700)",
                        "home": "Home Assistant (800)", "now": "Now Playing (850)"}  # fmt: skip
         page_ticks = "".join(
             f"<label class=check><input type=checkbox name=on value={k}{tick(feeds.page_on(k))}>"
@@ -194,6 +222,10 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
         host = html.escape(request.headers.get("host", "stevefax:8750"))
         back_to_steve = "<form method=post action=/settings/icon/clear><button>Go back to Steve</button></form>"
         back_to_steve = back_to_steve if feeds.brand.has_icon else ""
+        charts_options = "".join(
+            f"<option value={k}{' selected' if feeds.charts.service == k else ''}>{label}</option>"
+            for k, (label, _) in CHART_SERVICES.items()
+        )
         if auth.on:
             warning = """<p class=warn role=note><strong>Signed in.</strong> The pages and the remote stay open
 to anyone on your network; only these settings need the password. stevefax sends it over plain HTTP,
@@ -238,8 +270,9 @@ Home Assistant, Plex and Jellyfin.">
 <li><a href=#pages>Pages</a></li><li><a href=#screens>Screens</a></li>
 <li><a href=#weather>Weather</a></li>
 <li><a href=#tv>TV listings</a></li><li><a href=#home-assistant>Home Assistant</a></li>
-<li><a href=#plex>Plex</a></li><li><a href=#jellyfin>Jellyfin</a></li>
-<li><a href=#newsflash>Newsflash</a></li><li><a href=#sign-in>Sign-in</a></li></ul></nav>
+<li><a href=#plex>Plex</a></li><li><a href=#jellyfin>Jellyfin</a></li><li><a href=#charts>Pop charts</a></li>
+<li><a href=#newsflash>Newsflash</a></li><li><a href=#sign-in>Sign-in</a></li>
+<li><a href=#https>HTTPS</a></li></ul></nav>
 <main>
 <section id=name><h2>Name and icon</h2>
 <form method=post action=/settings/name class=add>
@@ -275,7 +308,8 @@ so leave 30 pages between feeds. stevefax fetches feeds every 5 minutes.</p>
 {page_ticks}
 <button>Save</button></form>
 <p class=hint>A page that's off disappears from the index, the Fastext keys and TV mode, and its
-number shows nothing. Home Assistant, Plex and Jellyfin also stop being asked while their page is off.</p>
+number shows nothing. Home Assistant, Plex, Jellyfin and the pop charts also stop being asked
+while their page is off.</p>
 </section>
 <section id=screens><h2>Screens</h2>
 <p class=hint>Name a screen in its address, such as <code>/?screen=kitchen</code>. Browsers without
@@ -348,6 +382,20 @@ A newsflash on every screen when something starts playing</label>
 in settings.json on this server. Leave the address empty to turn it off.
 {f"<br><span class=err>{html.escape(feeds.jellyfin.error)}</span>" if feeds.jellyfin.error else ""}</p>
 </section>
+<section id=charts><h2>Pop charts</h2><p class=where>Page 480</p>
+<form method=post action=/settings/charts class=add>
+<label>Service <select name=service>{charts_options}</select></label>
+<label>Username <input name=user maxlength=40 value="{html.escape(feeds.charts.user)}" autocomplete=off></label>
+<label>Last.fm API key <input name=key type=password autocomplete=off
+placeholder="{"Saved: leave empty to keep it" if feeds.charts.key else "Not needed for Libre.fm"}"></label>
+<button>Save</button></form>
+<p class=hint>Page 480 shows the songs and artists you played most in the last 7 days, from your
+scrobbles. Last.fm needs a free API key: make one at
+<a href=https://www.last.fm/api/account/create>last.fm/api/account/create</a>. Libre.fm needs only your
+username. The key stays in settings.json on this server. stevefax reads your charts once an hour. Leave
+the username empty to turn it off.
+{f"<br><span class=err>{html.escape(feeds.charts.error)}</span>" if feeds.charts.error else ""}</p>
+</section>
 <section id=newsflash><h2>Newsflash</h2>
 <p class=hint>Home Assistant (or anything else) can put a flashing message on every screen:
 <code>POST http://{host}/api/flash</code> with the header
@@ -359,7 +407,86 @@ An empty text clears it.</p>
 <section id=sign-in><h2>Sign-in</h2>
 {sign_in}
 </section>
+<section id=https><h2>HTTPS</h2>
+{https_section(request)}
+</section>
 </main></div></body></html>""")
+
+    def https_section(request: Request) -> str:
+        saved = tls.saved()
+        now = MODES[running[0]].split(":")[0] if running[0] != "off" else "Off (plain HTTP)"
+        status = f"<p class=where>Running now: {html.escape(now)}</p>"
+        if running[1]:
+            status += f"<p class=err role=alert>{html.escape(running[1])}</p>"
+        if saved["mode"] != running[0]:
+            status += (
+                "<form method=post action=/settings/restart class=add><p class=warn role=note><strong>Saved: "
+                f"{html.escape(MODES[saved['mode']])}.</strong> It takes effect when stevefax restarts. After the"
+                " restart, open stevefax at <code>https://</code> (or <code>http://</code> to go back), and change"
+                " the address on kiosk screens and in Home Assistant's newsflash command.</p>"
+                "<button>Restart now</button></form>"
+            )
+        radios = "".join(
+            f"<label class=check><input type=radio name=mode value={k}{' checked' if saved['mode'] == k else ''}>"
+            f" {html.escape(v)}</label>"
+            for k, v in MODES.items()
+        )
+        host = (request.url.hostname or "").lower()
+        names = " ".join(saved["names"]) or " ".join(n for n in (host, "localhost") if n)
+        cert_link = (
+            "<p class=hint>Download <a href=/certificate.pem>the self-signed certificate</a> and add it to each"
+            " phone, computer and kiosk as a trusted certificate, or each browser warns before opening stevefax.</p>"
+            if saved["mode"] == "self"
+            else ""
+        )
+        return f"""{status}
+<form method=post action=/settings/https class=add>
+{radios}
+<label>Your own certificate: file name <input name=cert value="{html.escape(saved["cert"])}"></label>
+<label>Your own certificate: key file name <input name=key value="{html.escape(saved["key"])}"></label>
+<label>Self-signed: the names and addresses you open stevefax at
+<input name=names value="{html.escape(names)}" placeholder="stevefax.local 192.168.1.20"></label>
+<button>Save</button></form>
+{cert_link}
+<p class=hint><strong>Your own certificate:</strong> put the certificate (with its chain) and its key in
+the <code>tls</code> folder in stevefax's data folder (on Unraid,
+<code>/mnt/user/appdata/stevefax/tls</code>), such as Let's Encrypt's fullchain.pem and privkey.pem.
+<strong>Self-signed:</strong> stevefax makes a certificate for the names and addresses you list, valid for
+825 days. Browsers warn until you trust it on each device. <strong>Reverse proxy:</strong> stevefax stays
+on plain HTTP and trusts the proxy's X-Forwarded headers, such as Nginx Proxy Manager, Caddy, Traefik or
+<code>tailscale serve</code>. Keep its port closed to everything except the proxy.</p>
+<p class=hint>HTTPS uses the same port as before. If a certificate won't load, stevefax starts on plain HTTP
+so you can fix it here. Locked out? On the server, run <code>docker exec stevefax stevefax https-off</code>
+and restart the container.</p>"""
+
+    @app.post("/settings/https")
+    async def https_settings(
+        request: Request, mode: str = Form("off"), cert: str = Form(""), key: str = Form(""), names: str = Form("")
+    ):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if err := tls.configure(mode, cert, key, names):
+            return RedirectResponse(f"/settings?error={quote(err)}#https", status_code=303)
+        return RedirectResponse("/settings#https", status_code=303)
+
+    @app.post("/settings/restart")
+    async def restart(request: Request):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        # stop cleanly; Docker's restart policy (unless-stopped in the template) starts stevefax again
+        asyncio.get_running_loop().call_later(1, os.kill, os.getpid(), signal.SIGTERM)
+        return HTMLResponse(
+            "<!doctype html><meta charset=utf-8><link rel=stylesheet href=/static/settings.css>"
+            '<div class="wrap one"><main><p>stevefax is restarting. Open it again in a few seconds at its'
+            " <code>https://</code> or <code>http://</code> address.</p></main></div>"
+        )
+
+    @app.get("/certificate.pem")
+    async def certificate():  # type: ignore[no-untyped-def]
+        f = tls.dir / "self-signed.pem"
+        if not f.is_file():
+            return JSONResponse({"error": "no self-signed certificate"}, status_code=404)
+        return FileResponse(f, media_type="application/x-pem-file", filename="stevefax.pem")
 
     @app.post("/settings/name")
     async def name_settings(request: Request, name: str = Form("")):
@@ -473,6 +600,18 @@ An empty text clears it.</p>
             await feeds.plex.refresh(client)
         return RedirectResponse("/settings#plex", status_code=303)
 
+    @app.post("/settings/charts")
+    async def charts_settings(
+        request: Request, service: str = Form("lastfm"), user: str = Form(""), key: str = Form("")
+    ):
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if err := feeds.charts.configure(service, user, key):
+            return RedirectResponse(f"/settings?error={quote(err)}#charts", status_code=303)
+        async with httpx.AsyncClient(timeout=15, transport=feeds.transport) as client:
+            await feeds.charts.refresh(client, force=True)
+        return RedirectResponse("/settings#charts", status_code=303)
+
     @app.post("/settings/jellyfin")
     async def jellyfin_settings(request: Request, url: str = Form(""), token: str = Form(""), announce: str = Form("")):
         if not same_origin(request):
@@ -520,20 +659,40 @@ An empty text clears it.</p>
 
 
 def main() -> None:
+    import ssl
     import sys
+    import urllib.request
 
     import uvicorn
 
     data = Path(os.environ.get("STEVEFAX_DATA", "data"))
-    if sys.argv[1:] == ["reset-password"]:
-        Auth(data).clear()
+    port = int(os.environ.get("STEVEFAX_PORT", "8750"))
+    command = sys.argv[1:]
+    if command == ["healthcheck"]:  # Docker's health check: plain HTTP, or HTTPS with any certificate
+        for url in (f"http://127.0.0.1:{port}/healthz", f"https://127.0.0.1:{port}/healthz"):
+            try:
+                urllib.request.urlopen(url, timeout=4, context=ssl._create_unverified_context())  # noqa: S310
+                return
+            except OSError:
+                continue
+        sys.exit(1)
+    if command in (["reset-password"], ["https-off"]):
+        if command == ["reset-password"]:
+            Auth(data).clear()
+            print("Sign-in is off. Open /settings to set a new password.")
+        else:
+            TLS(data).turn_off()
+            print("HTTPS is off from the next start. Restart the container, then open http://.")
         if getattr(os, "geteuid", lambda: 1)() == 0:  # docker exec runs as root: hand the file back to the app's user
             st = data.stat()
             os.chown(data / "settings.json", st.st_uid, st.st_gid)
-        print("Sign-in is off. Open /settings to set a new password.")
         return
+    mode, args, error = TLS(data).start()
+    if error:
+        print(error, file=sys.stderr)
     uvicorn.run(
-        create_app(data),
+        create_app(data, running=(mode, error)),
         host=os.environ.get("STEVEFAX_HOST", "0.0.0.0"),
-        port=int(os.environ.get("STEVEFAX_PORT", "8750")),
+        port=port,
+        **args,
     )

@@ -15,12 +15,15 @@ from typing import Any
 from stevefax.feeds import Feed, Feeds, Story
 from stevefax.ha import value
 from stevefax.mosaic import ICONS, STEVE, encode, word
+from stevefax.stars import COLOURS, SIGNS, reading
 from stevefax.weather import describe
 
 W = 40
 ROWS = 22  # rows 1-22
 INDEX = 100
 WEATHER = 400
+STARS = 470
+CHARTS = 480
 TV = 600
 QUIZ = 700
 HOME = 800
@@ -28,7 +31,15 @@ NOW = 850
 TV_LAST = 629  # TV owns 600-629: the listings and a page per channel
 
 Row = dict[str, Any]
-SWITCHED = {WEATHER: "weather", TV: "tv", QUIZ: "quiz", HOME: "home", NOW: "now"}  # page -> its switch
+SWITCHED = {
+    WEATHER: "weather",
+    STARS: "stars",
+    CHARTS: "charts",
+    TV: "tv",
+    QUIZ: "quiz",
+    HOME: "home",
+    NOW: "now",
+}  # page -> its switch
 
 
 def text(t: str, fg: str = "w", bg: str = "k") -> Row:
@@ -141,6 +152,7 @@ class Pages:
             WEATHER: bool(f.weather.place),
             TV: bool(f.tv.country),
             HOME: f.home.on,
+            CHARTS: f.charts.on,
             NOW: f.plex.on or f.jellyfin.on,
         }.get(n, True)
 
@@ -179,6 +191,10 @@ class Pages:
             return self.weather()
         if n == QUIZ:
             return self.quiz()
+        if n == STARS:
+            return self.stars()
+        if n == CHARTS:
+            return self.charts()
         if n == HOME:
             return self.home()
         if n == NOW:
@@ -201,7 +217,15 @@ class Pages:
         if fs:
             rows += [r for i, s in enumerate(fs[0].stories[:4]) for r in entry(s.title, fs[0].page + 1 + i)]
         rows += [text(""), text(" SECTIONS", "y")]
-        extra = [("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ), ("Home", HOME), ("Now Playing", NOW)]
+        extra = [
+            ("Weather", WEATHER),
+            ("Horoscopes", STARS),
+            ("Pop Charts", CHARTS),
+            ("TV", TV),
+            ("Quiz", QUIZ),
+            ("Home", HOME),
+            ("Now Playing", NOW),
+        ]
         sections = sorted([(f.name, f.page) for f in fs] + [e for e in extra if self.shown(e[1])], key=lambda s: s[1])
         rows += [
             {
@@ -330,6 +354,50 @@ class Pages:
             "subpages": split(name, [], body),
             "fastext": self.fast(("Next", following), ("TV", TV), ("Weather", WEATHER), ("Index", INDEX)),
         }
+
+    def stars(self, day: date | None = None) -> dict[str, Any]:
+        """Horoscopes: one subpage a sign, as teletext's turned over by themselves."""
+        day = day or date.today()
+        fast = self.fast(("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ), ("Index", INDEX))
+        subs = []
+        for i in range(len(SIGNS)):
+            r = reading(i, day)
+            rows: list[Row] = [band("Horoscopes", f"{i + 1}/{len(SIGNS)}"), text("")]
+            rows += [{"dh": True, "cells": [{"t": f" {r.sign.upper()}".ljust(W), "fg": "y", "bg": "k"}]}]
+            rows += [text(f" {r.dates}", "c"), text(""), *wrapped(r.text, "w"), text("")]
+            rows += [text(f" Lucky number  {r.number}", "g")]
+            colour = {"t": r.colour.ljust(W - 15), "fg": COLOURS[r.colour], "bg": "k"}
+            rows += [{"cells": [{"t": " Lucky colour  ", "fg": "g", "bg": "k"}, colour]}]
+            rows += [text(f" Your day      {'*' * r.stars}{'.' * (5 - r.stars)}", "y")]
+            subs.append(rows)
+        return {"page": STARS, "subpages": subs, "fastext": fast}
+
+    def charts(self) -> dict[str, Any]:
+        """Your pop charts: the week's top 10 songs, then the top 10 artists."""
+        c = self.feeds.charts
+        fast = self.fast(("Now Playing", NOW), ("Stars", STARS), ("TV", TV), ("Index", INDEX))
+        if not c.on or not (c.tracks or c.artists):
+            msg = f"Your charts from {c.label} arrive within a few minutes."
+            if not c.on:
+                msg = "Connect Last.fm or Libre.fm on the settings page (/settings) to see your own pop charts."
+            body: list[Row | list[Row]] = [*wrapped(msg, "w")]
+            if c.error:
+                body += [text(""), *wrapped(f"Last try failed: {c.error}", "r")]
+            return {"page": CHARTS, "subpages": split("Pop Charts", [], body), "fastext": fast}
+
+        def place(i: int, name: str, plays: int) -> Row:
+            count = f"{plays} plays " if plays != 1 else "1 play "
+            return {"cells": [{"t": f"{i + 1:>3} ", "fg": "y", "bg": "k"},
+                              {"t": name[: W - 5 - len(count)].ljust(W - 4 - len(count)), "fg": "w", "bg": "k"},
+                              {"t": count, "fg": "g", "bg": "k"}]}  # fmt: skip
+
+        songs: list[Row | list[Row]] = [[place(i, t.name, t.plays), text(f"     {t.artist}", "c")]
+                                        for i, t in enumerate(c.tracks)]  # fmt: skip
+        artists: list[Row | list[Row]] = [place(i, a.name, a.plays) for i, a in enumerate(c.artists)]
+        head = [text(f" Your week on {c.label}, as {c.user}", "c"), text("")]
+        subs = split("Top Songs", head, songs) if songs else []
+        subs += split("Top Artists", head, artists) if artists else []
+        return {"page": CHARTS, "subpages": subs, "fastext": fast}
 
     def quiz(self) -> dict[str, Any]:
         """The quiz's front page; the browser runs the game itself (see stevefax.js)."""

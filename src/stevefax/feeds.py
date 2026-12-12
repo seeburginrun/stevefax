@@ -23,8 +23,8 @@ from stevefax import settings
 
 log = logging.getLogger(__name__)
 
-RESERVED = {400: 400, 600: 629, 700: 700, 800: 800, 850: 850}  # weather, TV, quiz, home, Plex and Jellyfin
-SWITCHES = ("weather", "tv", "quiz", "home", "now")  # the pages /settings can turn off
+RESERVED = {400: 400, 470: 470, 480: 480, 600: 629, 700: 700, 800: 800, 850: 850}  # see pages.py
+SWITCHES = ("weather", "stars", "charts", "tv", "quiz", "home", "now")  # the pages /settings can turn off
 STORIES = 29  # pages after the feed's index page: 101 is the index, 102-130 the stories
 MAX_BYTES = 3 * 1024 * 1024
 REFRESH_S = 300
@@ -88,7 +88,9 @@ def validate(name: str, url: str, page: int, others: list[Feed]) -> str | None:
         return "Pick a page from 101 to 899 (100 is the index)."
     for first, last in RESERVED.items():
         if page <= last and first <= page + STORIES:
-            names = {400: "the weather", 600: "the TV listings", 700: "the quiz", 800: "Home Assistant"}
+            names = {400: "the weather", 470: "the horoscopes", 480: "the pop charts", 600: "the TV listings",
+                     700: "the quiz",
+                     800: "Home Assistant"}  # fmt: skip
             what = names.get(first, "Plex")
             return f"Pages {first}-{last} are {what}: pick a page below {first - STORIES} or above {last}."
     for f in others:
@@ -129,6 +131,9 @@ class Feeds:
         from stevefax.brand import Brand
 
         self.brand = Brand(data)
+        from stevefax.charts import Charts
+
+        self.charts = Charts(data)
         flash = settings.read(data / "flash.json")  # kept so a restart doesn't drop a flash still showing
         self.flash: dict[str, Any] = flash if flash.get("until", 0) > time.time() else {}  # id, title, text, until
         self.switches: dict[str, bool] = {}
@@ -144,6 +149,7 @@ class Feeds:
         self.switches = {name: bool(switches.get(name, True)) for name in SWITCHES}
         self.home.enabled = self.page_on("home")
         self.plex.enabled = self.jellyfin.enabled = self.page_on("now")
+        self.charts.enabled = self.page_on("charts")
         if save:
             settings.update(self.data / "settings.json", pages=self.switches)
 
@@ -236,6 +242,7 @@ class Feeds:
             jobs += [self.weather.refresh(client)] if self.page_on("weather") else []
             jobs += [self.tv.refresh(client)] if self.page_on("tv") else []
             jobs += [self.quiz.refresh(client)] if self.page_on("quiz") else []
+            jobs += [self.charts.refresh(client)]  # does nothing unless set up and switched on
             await asyncio.gather(*jobs)
         self.save_cache()
 
