@@ -103,7 +103,7 @@ connections, use its `plex.direct` address (such as
 Page 850 shows everything playing, one subpage each: the poster in block graphics, the title,
 who's watching on what, and a progress bar. stevefax checks Plex every 15 seconds.
 
-Tick **A newsflash when something starts playing** (on by default) and every screen shows
+Select **A newsflash on every screen when something starts playing** (on by default) and every screen shows
 "Sam is watching Bluey S02 E05: Sleepytime" for 20 seconds when a stream starts.
 
 Real teletext sets could only change colour a few times per row. stevefax gives each block its
@@ -218,6 +218,7 @@ flowchart TB
     v3 --> v4["0.4 Home Assistant, newsflash, kiosk"] --> v5["0.5 Music styles"]
     v5 --> v6["0.6 Plex Now Playing"] --> v7["0.7 to 0.8 Screens"]
     v7 --> v9["0.9 to 0.10 Pop-out remote, settings"] --> v11["0.11 Power key, Steve, safer settings"]
+    v11 --> v12["0.12 Pop-out window, AGPL-3.0 licence"]
   end
   subgraph next [Planned]
     direction LR

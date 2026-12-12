@@ -97,7 +97,7 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
             + "<button>Save</button> <button name=forget value=1>Forget</button></form></td></tr>"
             for name, s in sorted(feeds.screens.screens.items())
         )
-        host = html.escape(request.headers.get("host", "stevefax:8752"))
+        host = html.escape(request.headers.get("host", "stevefax:8750"))
         return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width, initial-scale=1"><title>stevefax settings</title>
 <meta name=description content="Settings for stevefax: feeds, screens, weather, TV listings, Home Assistant and Plex.">
