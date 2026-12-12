@@ -2,7 +2,8 @@
 
 stevefax turns your RSS feeds into teletext pages, like the TV text services of the 1980s and
 90s. Each feed gets a block of page numbers: its headlines on the first page, then one page per
-story.
+story. Page 100 shows the stevefax logo with Steve, a white karate figure, kicking in
+from the left.
 
 ![The index on page 100](docs/page-100.png)
 
@@ -29,6 +30,26 @@ story.
 Outside services: [Open-Meteo](https://open-meteo.com/) for weather,
 [epgshare01](https://epgshare01.online/) for TV listings and [Open Trivia DB](https://opentdb.com/)
 for quiz questions. Home Assistant and Plex are optional and stay on your own network.
+
+## Run it
+
+```bash
+uv sync
+uv run stevefax          # http://localhost:8750
+uv run pytest
+```
+
+| Environment variable | Default | What |
+|---|---|---|
+| `STEVEFAX_DATA` | `data` | The folder for `feeds.json`, `settings.json` and the caches |
+| `STEVEFAX_PORT` | `8750` | The port stevefax listens on |
+| `STEVEFAX_HOST` | `0.0.0.0` | The address stevefax listens on (`0.0.0.0` for every network interface) |
+
+## Install on Unraid
+
+1. Make the data folder: `mkdir -p /mnt/user/appdata/stevefax && chown 99:100 /mnt/user/appdata/stevefax`
+2. Copy `deploy/stevefax.xml` to `/boot/config/plugins/dockerMan/templates-user/my-stevefax.xml`.
+3. Open **Docker > Add Container**, pick the **stevefax** template and press **Apply**.
 
 ## Use it
 
@@ -61,24 +82,13 @@ screen, or beside it on a wide window. **Full story** opens the original article
 | 850 | Now Playing: what's on Plex, each poster drawn in block graphics |
 | others | Your feeds, each on its own block of pages |
 
-## Music
+## TV listings
 
-**Music** plays easy-listening tunes that your browser makes up as it goes: chords, a bass line,
-drums and a melody. The chords change every 8 bars and the key every 32, so you won't hear a
-loop. Browsers only play sound after a click or a key press, so the music starts on your first
-one if you left it on last time.
+stevefax reads the free XMLTV guides from [epgshare01](https://epgshare01.online/) every 3
+hours. Pick channels on the settings page by the guide's own names, such as `BBC One Lon HD`.
+The page lists every name. The guide has one schedule per region, not per county.
 
-**Style** (or `s`) picks what it plays. Your browser remembers the choice.
-
-| Style | Sound |
-|---|---|
-| Jazz | Electric piano, walking bass, brushes and vibes (the default) |
-| Bossa | Piano, bass on the off-beats and rim clicks |
-| Synth | Pads, an arpeggio and a drum machine |
-| Ambient | Slow pads and the odd note, with no drums |
-| Chip | Square-wave arpeggios, like an 80s home computer |
-
-Add `?style=synth` (or another style) to the address to choose one there.
+![A channel's day on page 601, with the CRT filter on](docs/page-601-crt.png)
 
 ## Fastext Quiz
 
@@ -129,6 +139,36 @@ rest_command:
 Call `rest_command.stevefax_flash` from an automation with a `title` and `text`. Send an empty
 `text` to clear the flash. A tap or key press closes it on that screen.
 
+## Feeds
+
+Open **Settings** (`/settings`, or the Settings key on the remote) to add or remove feeds, set
+the weather town, and pick the country and channels for the TV listings. Each feed takes its
+page for headlines and the 29 pages after it for stories, so leave 30 pages between feeds.
+stevefax fetches feeds every 5 minutes and keeps the last stories if a fetch fails.
+
+A new install starts with BBC News (101), World (140), Sport (301) and Technology (501). RSS
+gives a headline and a one- or two-sentence summary, so story pages are short, as they were on
+TV.
+
+## Music
+
+**Music** plays easy-listening tunes that your browser makes up as it goes: chords, a bass line,
+drums and a melody. The chords change every 8 bars and the key every 32, so you won't hear a
+loop. Browsers only play sound after a click or a key press, so the music starts on your first
+one if you left it on last time.
+
+**Style** (or `s`) picks what it plays. Your browser remembers the choice.
+
+| Style | Sound |
+|---|---|
+| Jazz | Electric piano, walking bass, brushes and vibes (the default) |
+| Bossa | Piano, bass on the off-beats and rim clicks |
+| Synth | Pads, an arpeggio and a drum machine |
+| Ambient | Slow pads and the odd note, with no drums |
+| Chip | Square-wave arpeggios, like an 80s home computer |
+
+Add `?style=synth` (or another style) to the address to choose one there.
+
 ## Pop-out remote
 
 Press **Pop out** (or `p`) to move the remote into its own small window, so the screen fills the
@@ -138,7 +178,7 @@ Over plain HTTP the remote opens in a normal pop-up window. Allow pop-ups for st
 browser blocks it. Edge and Chrome can float the remote above everything else, but only on an
 HTTPS address, which is on the [roadmap](#roadmap).
 
-## On a TV or a spare screen
+## Show stevefax on a TV or spare screen
 
 Open `/?tv=1&crt=1` (add `&aspect=fill` for a widescreen). stevefax goes through every page on
 its own: 10 seconds a page, 8 seconds a subpage. Music needs one key press or click, unless you
@@ -159,31 +199,6 @@ You can also fix each screen's CRT filter, shape, TV mode, music and music style
 them as "Screen's choice" for its own buttons to decide. That way you can switch a kiosk screen
 to CRT from your phone.
 
-## Feeds
-
-Open **Settings** (`/settings`, or the Settings key on the remote) to add or remove feeds, set
-the weather town, and pick the country and channels for the TV listings. Each feed takes its
-page for headlines and the 29 pages after it for stories, so leave 30 pages between feeds.
-stevefax fetches feeds every 5 minutes and keeps the last stories if a fetch fails.
-
-A new install starts with BBC News (101), World (140), Sport (301) and Technology (501). RSS
-gives a headline and a one- or two-sentence summary, so story pages are short, as they were on
-TV.
-
-## Run it
-
-```bash
-uv sync
-uv run stevefax          # http://localhost:8750
-uv run pytest
-```
-
-| Setting | Default | What |
-|---|---|---|
-| `STEVEFAX_DATA` | `data` | The folder for `feeds.json`, `settings.json` and the caches |
-| `STEVEFAX_PORT` | `8750` | |
-| `STEVEFAX_HOST` | `0.0.0.0` | |
-
 ## Security
 
 > [!CAUTION]
@@ -198,15 +213,6 @@ uv run pytest
 
 Make the Home Assistant token on a user who isn't an administrator, so a leaked token can only
 read states. The settings page repeats this warning at the top.
-
-## On Unraid
-
-1. Make the data folder: `mkdir -p /mnt/user/appdata/stevefax && chown 99:100 /mnt/user/appdata/stevefax`
-2. Copy `deploy/stevefax.xml` to `/boot/config/plugins/dockerMan/templates-user/my-stevefax.xml`.
-3. Open **Docker > Add Container**, pick the **stevefax** template and press **Apply**.
-
-Push a version tag (such as `v0.1.0`) and GitHub Actions builds the image
-`ghcr.io/seeburginrun/stevefax`.
 
 ## Roadmap
 
@@ -237,13 +243,10 @@ flowchart TB
 
 Security comes first. Until then, read [Security](#security).
 
-## TV listings
+## Release
 
-stevefax reads the free XMLTV guides from [epgshare01](https://epgshare01.online/) every 3
-hours. Pick channels on the settings page by the guide's own names, such as `BBC One Lon HD`.
-The page lists every name. The guide has one schedule per region, not per county.
-
-![A channel's day on page 601, with the CRT filter on](docs/page-601-crt.png)
+Push a version tag (such as `v0.1.0`) and GitHub Actions builds the image
+`ghcr.io/seeburginrun/stevefax`.
 
 ## Licence
 
