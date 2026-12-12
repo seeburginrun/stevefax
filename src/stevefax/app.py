@@ -7,6 +7,7 @@ import os
 import secrets
 import time
 from collections.abc import AsyncIterator
+from importlib.metadata import version
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -103,6 +104,8 @@ def create_app(data: Path, *, start_loop: bool = True, feeds: Feeds | None = Non
 <link rel=icon href=/static/favicon.svg type=image/svg+xml>
 <link rel=stylesheet href=/static/settings.css></head><body><div class=wrap>
 <header><h1>stevefax settings</h1><p><a href=/>Back to the pages</a></p>
+<p class=hint>stevefax is free software under the AGPL-3.0: get the
+<a href=https://github.com/seeburginrun/stevefax>source code</a>.</p>
 <p class=warn role=note><strong>No sign-in yet.</strong> Anyone who can open stevefax can change these settings and
 read the newsflash token. Keep it on your own network and don't open it to the internet.</p>{err}</header>
 <nav class=toc aria-label="Settings sections"><ul>
@@ -300,7 +303,7 @@ An empty text clears it.</p>
 
     @app.get("/healthz")
     async def healthz() -> dict[str, object]:
-        return {"ok": True, "feeds": len(feeds.feeds), "index": INDEX}
+        return {"ok": True, "version": version("stevefax"), "feeds": len(feeds.feeds), "index": INDEX}
 
     return app
 

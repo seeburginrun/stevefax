@@ -1,7 +1,9 @@
 [project]
 name = "stevefax"
-version = "0.11.1"
+version = "0.12.0"
 description = "Teletext-style pages from your RSS feeds"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
@@ -19,7 +21,7 @@ stevefax = "stevefax.app:main"
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.8"]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

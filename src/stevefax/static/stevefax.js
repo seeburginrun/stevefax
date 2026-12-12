@@ -338,7 +338,7 @@
     if (k === "a") { setAspect(!view.fill); return true; }
     if (k === "x") { setCrt(!view.crt); return true; }
     if (k === "m") { setMusic(!window.SteveMusic.isOn()); return true; }
-    if (k === "p" && window.documentPictureInPicture) { setPopout(!popWin); return true; }
+    if (k === "p") { setPopout(!popWin); return true; }
     if (k === "s" && window.SteveMusic) {
       var all = window.SteveMusic.styles();
       setStyle(all[(all.indexOf(window.SteveMusic.style()) + 1) % all.length]); return true;
@@ -355,16 +355,23 @@
   }
   document.addEventListener("keydown", onKey);
 
-  // pop the remote out into a small window that floats above everything (Document
-  // Picture-in-Picture: Edge and Chrome). The remote itself moves there, so its buttons keep
-  // working; closing the window brings it back under the screen.
+  // pop the remote out into its own small window. The remote itself moves there, so its buttons
+  // keep working; closing the window brings it back under the screen.
   var popButton = document.getElementById("popout"), popWin = null;
-  popButton.hidden = !window.documentPictureInPicture;
+  function openRemoteWindow() {
+    // floating above everything: Document Picture-in-Picture, Edge and Chrome on HTTPS only
+    if (window.documentPictureInPicture) return window.documentPictureInPicture.requestWindow({ width: 360, height: 560 });
+    // otherwise a normal pop-up window (one left over from before a reload is reused and emptied)
+    var w = window.open("", "stevefax-remote", "popup,width=360,height=560");
+    if (!w) return Promise.reject(new Error("the browser blocked the pop-up window"));
+    w.document.head.replaceChildren(); w.document.body.replaceChildren();
+    return Promise.resolve(w);
+  }
   function setPopout(want) {
     if (!want) { if (popWin) popWin.close(); return; }
-    if (popWin || !window.documentPictureInPicture) return;
+    if (popWin) return;
     var pad = document.querySelector(".pad"), home = pad.parentNode;
-    window.documentPictureInPicture.requestWindow({ width: 360, height: 560 }).then(function (w) {
+    openRemoteWindow().then(function (w) {
       popWin = w;
       document.querySelectorAll('link[rel="stylesheet"]').forEach(function (l) {
         var c = w.document.createElement("link"); c.rel = "stylesheet"; c.href = l.href; w.document.head.append(c);
@@ -381,10 +388,12 @@
         fit();
       });
     }).catch(function (e) {
-      // the browser refused: no click or key press just before, or a page that isn't HTTPS
+      // the browser refused: no click or key press just before, or pop-ups blocked
       console.warn("stevefax: pop-out refused:", e && e.message);
     });
   }
+  // a normal window would outlive this page and hold a dead remote: close it with the page
+  window.addEventListener("pagehide", function () { if (popWin) popWin.close(); });
   document.addEventListener("click", function (e) {
     if (closeFlash()) { e.stopPropagation(); e.preventDefault(); return; }
     if (tv.on) { setTv(false); e.stopPropagation(); }

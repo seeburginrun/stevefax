@@ -131,10 +131,12 @@ Call `rest_command.stevefax_flash` from an automation with a `title` and `text`.
 
 ## Pop-out remote
 
-In Edge and Chrome, press **Pop out** (or `p`) to move the remote into a small window that
-floats above everything else. The screen then fills the main window. Close the small window, or
-press **Pop in**, to put the remote back. Other browsers can't float windows, so they don't show
-the button.
+Press **Pop out** (or `p`) to move the remote into its own small window, so the screen fills the
+main window. Close the small window, or press **Pop in**, to put the remote back.
+
+Over plain HTTP the remote opens in a normal pop-up window. Allow pop-ups for stevefax if your
+browser blocks it. Edge and Chrome can float the remote above everything else, but only on an
+HTTPS address, which is on the [roadmap](#roadmap).
 
 ## On a TV or a spare screen
 
@@ -192,7 +194,7 @@ uv run pytest
 | Pages, remote and `/settings` | Nothing. Anyone who can open stevefax can use them and change every setting |
 | `POST /api/flash` | A bearer token, but `/settings` shows that token to anyone who opens it |
 | Home Assistant and Plex tokens | Kept in `settings.json` on the server. The settings page never shows them |
-| Connections | Plain HTTP. Put a reverse proxy with HTTPS in front if you need it |
+| Connections | Plain HTTP. HTTPS is on the [roadmap](#roadmap); until then, put a reverse proxy with HTTPS in front if you need it |
 
 Make the Home Assistant token on a user who isn't an administrator, so a leaked token can only
 read states. The settings page repeats this warning at the top.
@@ -215,16 +217,24 @@ flowchart TB
     v1["0.1 RSS pages"] --> v2["0.2 Weather, TV, music, CRT"] --> v3["0.3 Fastext Quiz"]
     v3 --> v4["0.4 Home Assistant, newsflash, kiosk"] --> v5["0.5 Music styles"]
     v5 --> v6["0.6 Plex Now Playing"] --> v7["0.7 to 0.8 Screens"]
-    v7 --> v9["0.9 to 0.10 Pop-out remote, settings"] --> v11["0.11 Power key, Steve"]
+    v7 --> v9["0.9 to 0.10 Pop-out remote, settings"] --> v11["0.11 Power key, Steve, safer settings"]
   end
   subgraph next [Planned]
     direction LR
-    auth["Sign-in for /settings and the API"] --> keep["Newsflash kept across restarts"]
+    https["HTTPS, and the remote floating on top"] --> auth["Sign-in for /settings"]
+    auth --> token["Newsflash token hidden from the settings page"] --> keep["Newsflash kept across restarts"]
   end
   done --> next
 ```
 
-Sign-in comes first. Until then, read [Security](#security).
+| Planned | Why |
+|---|---|
+| HTTPS | Encrypts tokens on the network, and lets Edge and Chrome float the remote above everything |
+| Sign-in for `/settings` | Today anyone who can open stevefax can change every setting |
+| Hide the newsflash token | `/settings` shows it to anyone, which undoes the token on `POST /api/flash` |
+| Keep the newsflash across restarts | A restart clears a flash that is still showing |
+
+Security comes first. Until then, read [Security](#security).
 
 ## TV listings
 
@@ -233,6 +243,21 @@ hours. Pick channels on the settings page by the guide's own names, such as `BBC
 The page lists every name. The guide has one schedule per region, not per county.
 
 ![A channel's day on page 601, with the CRT filter on](docs/page-601-crt.png)
+
+## Licence
+
+stevefax is free software under the [GNU Affero General Public License 3.0](LICENSE) or any later
+version. You can use, change and share it, including your changes, as long as you share them under
+the same licence. That includes running a changed copy as a website for other people: they must be
+able to get its source code.
+
+As an additional term under section 7(b), keep this credit in any copy or changed version, in the
+README and on the settings page: "Based on stevefax by seeburginrun
+(https://github.com/seeburginrun/stevefax)".
+
+The licence doesn't cover the name stevefax or Steve's icon. If you publish a changed version,
+give it your own name and icon, so nobody mistakes it for this one. Steve is instantly good at
+karate and would like to keep his face.
 
 ## Credits
 

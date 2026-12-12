@@ -1,8 +1,7 @@
 <?xml version="1.0"?>
 <!-- Unraid container template for stevefax.
      Install: copy to /boot/config/plugins/dockerMan/templates-user/my-stevefax.xml, then
-     Docker > Add Container > Template: stevefax. If the image is private, run
-     `docker login ghcr.io` once with a token that has read:packages. -->
+     Docker > Add Container > Template: stevefax. -->
 <Container version="2">
   <Name>stevefax</Name>
   <Repository>ghcr.io/seeburginrun/stevefax:latest</Repository>
@@ -17,7 +16,7 @@
   <Category>Tools: Other:</Category>
   <WebUI>http://[IP]:[PORT:8750]/</WebUI>
   <TemplateURL/>
-  <Icon/>
+  <Icon>https://raw.githubusercontent.com/seeburginrun/stevefax/main/src/stevefax/static/icon.png</Icon>
   <ExtraParams>--user 99:100 --restart unless-stopped</ExtraParams>
   <PostArgs/>
   <CPUset/>

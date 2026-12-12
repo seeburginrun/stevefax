@@ -146,7 +146,7 @@ body.kiosk { cursor: none; }
 }
 /* the remote popped out into its own floating window: the handset fills it */
 body.popped-remote { display: grid; place-items: center; min-height: 100%; padding: 8px; }
-body.popped-remote .pad { width: 100%; }
+body.popped-remote .pad { width: 100%; max-width: 400px; }
 /* power off: the picture collapses to a bright line, then a dot, and fades, as an old CRT did;
    power on runs it backwards. Transform and opacity only. */
 .frame::before { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: var(--w); opacity: 0; }
