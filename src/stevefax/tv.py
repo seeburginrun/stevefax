@@ -1,5 +1,5 @@
 """TV listings for the 600s, from epgshare01's free XMLTV guide for a country (about three days
-ahead, with regional channels such as "BBC One S West HD"). The guide is fetched every 3 hours;
+ahead, with regional channels such as "BBC One Lon HD"). The guide is fetched every 3 hours;
 only the chosen channels' programmes are kept."""
 
 import gzip

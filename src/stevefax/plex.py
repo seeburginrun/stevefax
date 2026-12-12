@@ -43,7 +43,7 @@ class Playing:
 
 
 def announcement(p: Playing) -> str:
-    """'Heather is watching Bluey S02 E05: Sleepytime'."""
+    """'Sam is watching Bluey S02 E05: Sleepytime'."""
     verb = "listening to" if p.kind == "track" else "watching"
     what = p.title
     if p.kind == "episode":
@@ -100,7 +100,9 @@ class Plex:
         url = url.strip().rstrip("/")
         u = urlsplit(url)
         if url and (u.scheme not in ("http", "https") or not u.netloc):
-            return "The Plex address starts with http:// or https://, such as https://192-168-1-20.<id>.plex.direct:32400."
+            return (
+                "The Plex address starts with http:// or https://, such as https://192-168-1-20.<id>.plex.direct:32400."
+            )
         self.url, self.announce = url, announce
         self.token = token.strip() or self.token
         if not url:

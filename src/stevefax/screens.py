@@ -1,4 +1,4 @@
-"""Screens: each browser showing stevefax names itself (``?screen=flipboard``, or "default")
+"""Screens: each browser showing stevefax names itself (``?screen=kitchen``, or "default")
 and asks every few seconds whether to show its remote control and its other buttons. The
 settings page switches them for each screen; with both off the screen is in kiosk mode."""
 

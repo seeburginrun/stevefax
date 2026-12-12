@@ -24,11 +24,11 @@ FORECAST = {
     },
 }
 GUIDE = b"""<?xml version="1.0"?><tv>
-<channel id="1"><display-name>BBC One West HD</display-name></channel>
-<channel id="2"><display-name>BBC One West HD</display-name></channel>
+<channel id="1"><display-name>BBC One Lon HD</display-name></channel>
+<channel id="2"><display-name>BBC One Lon HD</display-name></channel>
 <channel id="3"><display-name>Film4</display-name></channel>
 <programme channel="1" start="20261211190000 +0000" stop="20261211200000 +0000"><title>Old</title></programme>
-<programme channel="2" start="20261211200000 +0000" stop="20261211210000 +0000"><title>Points West</title></programme>
+<programme channel="2" start="20261211200000 +0000" stop="20261211210000 +0000"><title>London News</title></programme>
 <programme channel="2" start="20261211210000 +0000" stop="20261211223000 +0000"><title>A Very Long Drama Title That Goes On</title></programme>
 <programme channel="3" start="20261211200000 +0100" stop="20261211220000 +0100"><title>Film</title></programme>
 </tv>"""
@@ -54,10 +54,10 @@ def test_reserved_pages() -> None:
 
 def test_guide_takes_the_fuller_duplicate_and_the_window() -> None:
     now = datetime(2026, 12, 11, 20, 30, tzinfo=UTC)
-    g = parse_guide(GUIDE, ["BBC One West HD", "Film4", "Missing"], now)
-    assert [s.title for s in g.channels["BBC One West HD"]] == ["Points West", "A Very Long Drama Title That Goes On"]
+    g = parse_guide(GUIDE, ["BBC One Lon HD", "Film4", "Missing"], now)
+    assert [s.title for s in g.channels["BBC One Lon HD"]] == ["London News", "A Very Long Drama Title That Goes On"]
     assert g.channels["Film4"][0].start == "2026-12-11T19:00:00+00:00"  # +0100 turned into UTC
-    assert "Missing" not in g.channels and g.names == ["BBC One West HD", "Film4"]
+    assert "Missing" not in g.channels and g.names == ["BBC One Lon HD", "Film4"]
     assert xmltv_time("20261211200000 -0500") == datetime(2026, 12, 12, 1, 0, tzinfo=UTC)
 
 
@@ -65,7 +65,7 @@ async def test_weather_and_tv_pages(tmp_path: Path) -> None:
     def handler(req: httpx.Request) -> httpx.Response:
         if "geocoding" in req.url.host:
             return httpx.Response(
-                200, json={"results": [{"name": "Testville", "latitude": 51.4545, "longitude": -2.5879}]}
+                200, json={"results": [{"name": "Testville", "latitude": 53.8008, "longitude": -1.5491}]}
             )
         if "open-meteo" in req.url.host:
             return httpx.Response(200, json=FORECAST)
@@ -77,10 +77,10 @@ async def test_weather_and_tv_pages(tmp_path: Path) -> None:
     feeds.feeds = []
     async with httpx.AsyncClient(transport=feeds.transport) as c:
         assert await feeds.weather.set_town(c, "Testville") is None
-        feeds.tv.configure("GB", ["BBC One West HD", "Film4"])
+        feeds.tv.configure("GB", ["BBC One Lon HD", "Film4"])
         await feeds.weather.refresh(c)
         await feeds.tv.refresh(c, now=datetime.now(UTC), force=True)
-    assert json.loads((tmp_path / "settings.json").read_text())["weather"]["lat"] == 51.45  # rounded
+    assert json.loads((tmp_path / "settings.json").read_text())["weather"]["lat"] == 53.8  # rounded
     pages = Pages(feeds)
     w = pages.page(400)
     rows = ["".join(c["t"] for c in r["cells"]) for r in w["subpages"][0]]
@@ -196,7 +196,7 @@ def test_picture_to_block_graphics() -> None:
 SESSION = {
     "type": "episode", "title": "Sleepytime", "grandparentTitle": "Bluey", "parentIndex": 2, "index": 5,
     "grandparentThumb": "/library/metadata/1/thumb/1", "viewOffset": 60000, "duration": 420000,
-    "sessionKey": "7", "ratingKey": "99", "User": {"title": "Heather"},
+    "sessionKey": "7", "ratingKey": "99", "User": {"title": "Sam"},
     "Player": {"title": "Living Room", "state": "playing"},
 }  # fmt: skip
 
@@ -227,7 +227,7 @@ def test_plex_now_playing_and_start_flash(tmp_path: Path) -> None:
     asyncio.run(go())  # nothing playing at the first look
     sessions.append(SESSION)
     asyncio.run(go())
-    assert feeds.flash["text"] == "Heather is watching Bluey S02 E05: Sleepytime"
+    assert feeds.flash["text"] == "Sam is watching Bluey S02 E05: Sleepytime"
     page = Pages(feeds).page(850)
     assert page is not None
     lines = ["".join(c["t"] for c in r["cells"]) for r in page["subpages"][0]]
@@ -246,14 +246,14 @@ def test_screens_switched_from_settings(tmp_path: Path) -> None:
     from stevefax.app import create_app
 
     with TestClient(create_app(tmp_path, start_loop=False)) as c:
-        assert c.get("/api/screen?name=flipboard&kiosk=1").json() == {"remote": False, "controls": False}
+        assert c.get("/api/screen?name=kitchen&kiosk=1").json() == {"remote": False, "controls": False}
         assert c.get("/api/screen").json() == {"remote": True, "controls": True}
         assert c.get("/api/screen?name=Bad%20Name!").json() == {"remote": True, "controls": True}  # as default
-        assert "flipboard" in c.get("/settings").text
-        c.post("/settings/screen", data={"name": "flipboard", "remote": "1"})
-        assert c.get("/api/screen?name=flipboard&kiosk=1").json() == {"remote": True, "controls": False}
-        c.post("/settings/screen", data={"name": "flipboard", "forget": "1"})
-        assert "flipboard" not in c.app.state.feeds.screens.screens
+        assert "kitchen" in c.get("/settings").text
+        c.post("/settings/screen", data={"name": "kitchen", "remote": "1"})
+        assert c.get("/api/screen?name=kitchen&kiosk=1").json() == {"remote": True, "controls": False}
+        c.post("/settings/screen", data={"name": "kitchen", "forget": "1"})
+        assert "kitchen" not in c.app.state.feeds.screens.screens
 
 
 def test_screen_options_fixed_from_settings(tmp_path: Path) -> None:
@@ -262,9 +262,9 @@ def test_screen_options_fixed_from_settings(tmp_path: Path) -> None:
     from stevefax.app import create_app
 
     with TestClient(create_app(tmp_path, start_loop=False)) as c:
-        c.get("/api/screen?name=flipboard&kiosk=1")
-        c.post("/settings/screen", data={"name": "flipboard", "crt": "on", "shape": "fill", "style": "synth",
+        c.get("/api/screen?name=kitchen&kiosk=1")
+        c.post("/settings/screen", data={"name": "kitchen", "crt": "on", "shape": "fill", "style": "synth",
                                          "tv": "", "music": "loud"})  # fmt: skip
-        s = c.get("/api/screen?name=flipboard").json()
+        s = c.get("/api/screen?name=kitchen").json()
         assert s == {"remote": False, "controls": False, "crt": "on", "shape": "fill", "style": "synth"}
         assert "<option selected>synth</option>" in c.get("/settings").text

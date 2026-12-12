@@ -122,7 +122,7 @@ so leave 30 pages between feeds. Feeds are fetched every 5 minutes.</p>
 <form method=post action=/settings/refresh><button>Fetch all feeds now</button></form>
 </section>
 <section id=screens><h2>Screens</h2>
-<p class=hint>Name a screen in its address, such as <code>/?screen=flipboard</code>; browsers without
+<p class=hint>Name a screen in its address, such as <code>/?screen=kitchen</code>; browsers without
 a name share "default". With both off, a screen fills its display (kiosk mode); changes reach it
 within 5 seconds. CRT, shape, TV mode, music and style can be fixed for a screen too, or left to
 the screen's own buttons. Music on a screen nobody touches needs its browser started with
@@ -147,7 +147,7 @@ Leave it empty to turn the weather off.</p>
 <textarea name=channels rows=10>{html.escape(chr(10).join(tv["channels"]))}</textarea></label>
 <button>Save</button></form>
 <p class=hint>Names as the guide spells them: for your region's BBC One, use for example
-BBC One West HD or BBC One Lon HD. Leave the country empty to turn TV listings off.</p>
+BBC One Lon HD or BBC One Scot HD. Leave the country empty to turn TV listings off.</p>
 <details><summary>Every channel in the guide ({len(tv["names"])})</summary>
 <p class=hint>{html.escape(", ".join(tv["names"]))}</p></details>
 </section>

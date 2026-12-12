@@ -10,7 +10,7 @@ from stevefax.pages import ROWS, Pages, W, height
 RSS = (
     b"""<?xml version="1.0"?><rss version="2.0"><channel><title>Test</title>
 <item><title>Storm closes &lt;b&gt;bridges&lt;/b&gt; &amp; roads</title>
-<description><![CDATA[<p>High winds shut the Severn crossings \xe2\x80\x98for hours\xe2\x80\x99.</p>]]></description>
+<description><![CDATA[<p>High winds shut the coast road \xe2\x80\x98for hours\xe2\x80\x99.</p>]]></description>
 <link>https://example.test/1</link><pubDate>Fri, 11 Dec 2026 14:05:00 GMT</pubDate></item>
 <item><title>Second story</title><description>"""
     + b"Word " * 300
@@ -26,7 +26,7 @@ def feeds_with(tmp: Path, handler=None) -> Feeds:
 def test_parse_cleans_feed_text() -> None:
     stories = parse(RSS)
     assert [s.title for s in stories] == ["Storm closes bridges & roads", "Second story"]
-    assert stories[0].summary == "High winds shut the Severn crossings 'for hours'."
+    assert stories[0].summary == "High winds shut the coast road 'for hours'."
     assert stories[0].published.startswith("2026-12-11T14:05")
     assert clean("a&nbsp;&nbsp;b <br/> c") == "a b c"
 
