@@ -10,7 +10,7 @@
   <MyIP/>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://github.com/seeburginrun/stevefax</Support>
+  <Support>https://github.com/seeburginrun/stevefax/issues</Support>
   <Project>https://github.com/seeburginrun/stevefax</Project>
   <Overview>Teletext-style pages from your RSS feeds: page numbers, Fastext keys, a ticking clock. Add feeds on its /settings page. No sign-in: LAN only.</Overview>
   <Category>Tools: Other:</Category>
