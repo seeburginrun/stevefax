@@ -106,6 +106,8 @@ class Plex:
         u = urlsplit(url)
         if url and (u.scheme not in ("http", "https") or not u.netloc):
             return f"The {self.LABEL} address starts with http:// or https://, such as {self.EXAMPLE}."
+        if url and self.token and not token.strip() and url != self.url:
+            return f"The {self.LABEL} address changed: enter the token again."  # never send it somewhere new
         self.url, self.announce = url, announce
         self.token = token.strip() or self.token
         if not url:

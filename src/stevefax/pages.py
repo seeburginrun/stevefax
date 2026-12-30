@@ -13,8 +13,11 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from stevefax.feeds import Feed, Feeds, Story
+from stevefax.games import issue
 from stevefax.ha import value
+from stevefax.mealie import Meal
 from stevefax.mosaic import ICONS, STEVE, encode, word
+from stevefax.source import Source
 from stevefax.stars import COLOURS, SIGNS, reading
 from stevefax.weather import describe
 
@@ -23,6 +26,10 @@ ROWS = 22  # rows 1-22
 INDEX = 100
 WEATHER = 400
 STARS = 470
+GAMES = 471
+RECIPES = 472
+BROADBAND = 473
+ADBLOCK = 474
 CHARTS = 480
 TV = 600
 QUIZ = 700
@@ -34,6 +41,10 @@ Row = dict[str, Any]
 SWITCHED = {
     WEATHER: "weather",
     STARS: "stars",
+    GAMES: "games",
+    RECIPES: "recipes",
+    BROADBAND: "broadband",
+    ADBLOCK: "adblock",
     CHARTS: "charts",
     TV: "tv",
     QUIZ: "quiz",
@@ -133,6 +144,12 @@ def wrapped(s: str, fg: str, width: int = W - 2) -> list[Row]:
     return [text(f" {line}", fg) for line in textwrap.wrap(s, width)]
 
 
+def _bar(fill: int, fg: str) -> Row:
+    """A bar 38 cells wide, ``fill`` of them lit."""
+    return {"cells": [{"t": " ", "fg": "w", "bg": "k"}, {"t": "█" * fill, "fg": fg, "bg": "k"},
+                      {"t": " " * (39 - fill), "fg": "w", "bg": "b"}]}  # fmt: skip
+
+
 class Pages:
     def __init__(self, feeds: Feeds) -> None:
         self.feeds = feeds
@@ -153,6 +170,9 @@ class Pages:
             TV: bool(f.tv.country),
             HOME: f.home.on,
             CHARTS: f.charts.on,
+            RECIPES: f.mealie.on,
+            BROADBAND: f.speedtest.on,
+            ADBLOCK: f.adblock.on,
             NOW: f.plex.on or f.jellyfin.on,
         }.get(n, True)
 
@@ -193,6 +213,14 @@ class Pages:
             return self.quiz()
         if n == STARS:
             return self.stars()
+        if n == GAMES:
+            return self.games()
+        if n == RECIPES:
+            return self.recipes()
+        if n == BROADBAND:
+            return self.broadband()
+        if n == ADBLOCK:
+            return self.ad_blocking()
         if n == CHARTS:
             return self.charts()
         if n == HOME:
@@ -220,6 +248,10 @@ class Pages:
         extra = [
             ("Weather", WEATHER),
             ("Horoscopes", STARS),
+            ("Games", GAMES),
+            ("Recipes", RECIPES),
+            ("Broadband", BROADBAND),
+            ("Ad Blocking", ADBLOCK),
             ("Pop Charts", CHARTS),
             ("TV", TV),
             ("Quiz", QUIZ),
@@ -372,6 +404,129 @@ class Pages:
             subs.append(rows)
         return {"page": STARS, "subpages": subs, "fastext": fast}
 
+    def games(self, day: date | None = None) -> dict[str, Any]:
+        """Button Basher: the editor's news, two reviews, letters and cheats, a subpage each."""
+        i = issue(day or date.today())
+        fast = self.fast(("Quiz", QUIZ), ("Stars", STARS), ("TV", TV), ("Weather", WEATHER), ("Index", INDEX))
+        parts: list[list[Row]] = [[text(" THE NEWS", "g"), text(""), *wrapped(i.editorial, "w"), text(""),
+                                   *wrapped("Reviews, letters and cheats follow. We made up every game.", "c")]
+        ]  # fmt: skip
+        for r in i.reviews:
+            fill = round(r.score * 38 / 100)
+            parts.append([text(" REVIEW", "g"), text(""), *wrapped(r.game.upper(), "y"), text(f" A {r.genre}", "c"),
+                          text(""), *wrapped(r.text, "w"), text(""), *wrapped(r.verdict, "m"), text(""),
+                          _bar(fill, "y"), text(f" {r.score}%", "y")])  # fmt: skip
+        letters = [text(" LETTERS", "g")]
+        for letter, who, answer in i.letters:
+            letters += [text(""), *wrapped(letter, "w"), text(f" {who}", "c"), *wrapped(answer, "y")]
+        cheats = [text(" CHEATS", "g")]
+        for game, cheat in i.cheats:
+            cheats += [text(""), *wrapped(game.upper(), "y"), *wrapped(cheat[0].upper() + cheat[1:], "w")]
+        parts += [letters, cheats]
+        subs = [[band("Button Basher", f"{n + 1}/{len(parts)}"), text(""), *p] for n, p in enumerate(parts)]
+        return {"page": GAMES, "subpages": subs, "fastext": fast}
+
+    def _not_yet(self, n: int, title: str, source: Source, setup: str) -> dict[str, Any]:
+        """What a page says before its server has answered."""
+        body = [*wrapped(f"Waiting for {source.LABEL}. This takes a few minutes." if source.on else setup, "w")]
+        body += [text(""), *wrapped(f"Last try failed: {source.error}", "r")] if source.error else []
+        fast = self.fast(("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ), ("Index", INDEX))
+        return {"page": n, "subpages": split(title, [], [*body]), "fastext": fast}
+
+    def recipes(self) -> dict[str, Any]:
+        """Tonight's meal from Mealie: the ingredients, then the method."""
+        m = self.feeds.mealie
+        if not m.on or date.fromtimestamp(m.fetched) != date.today():  # never yesterday's tea
+            setup = "Connect Mealie on the settings page (/settings) to see tonight's meal here."
+            return self._not_yet(RECIPES, "Tonight's Tea", m, setup)
+        subs = [sub for meal in m.meals for sub in self._meal(meal)]
+        subs = subs or split("Tonight's Tea", [], [*wrapped("Nothing is on today's meal plan in Mealie.", "w")])
+        fast = self.fast(("Home", HOME), ("Weather", WEATHER), ("TV", TV), ("Quiz", QUIZ), ("Index", INDEX))
+        return {"page": RECIPES, "subpages": subs, "fastext": fast}
+
+    @staticmethod
+    def _meal(m: Meal) -> list[list[Row]]:
+        name = wrapped(m.name, "y")[:3]
+        body: list[Row | list[Row]] = [*wrapped(m.note, "w")]
+        for line, heading in m.ingredients:
+            rows = textwrap.wrap(line, W - 4) or [""]
+            body.append([text(f" {line}", "g")] if heading
+                        else [text(f" {'-' if i == 0 else ' '} {r}") for i, r in enumerate(rows)])  # fmt: skip
+        subs = split("Tonight's Tea", [*name, *([text(f" {m.facts}", "c")] if m.facts else []), text("")], body)
+        steps: list[Row | list[Row]] = []
+        n = 0
+        for line, heading in m.method:
+            if heading:
+                steps.append(text(f" {line}", "g"))
+                continue
+            n += 1
+            rows = textwrap.wrap(line, W - 5) or [""]
+            step = [{"cells": [{"t": f"{n if i == 0 else '':>3} ", "fg": "y", "bg": "k"},
+                               {"t": r.ljust(W - 4), "fg": "w", "bg": "k"}]} for i, r in enumerate(rows)]  # fmt: skip
+            steps += [step] if len(step) <= 12 else step  # a very long step may run over subpages
+            steps.append(text(""))
+        return subs + (split("Method", [*name, text("")], steps[:-1]) if n else [])
+
+    def broadband(self) -> dict[str, Any]:
+        """Speedtest Tracker: the latest test, then each day's average as bars."""
+        s = self.feeds.speedtest
+        if not s.on or not s.fetched:
+            setup = "Connect Speedtest Tracker on the settings page (/settings) to see your broadband speeds here."
+            return self._not_yet(BROADBAND, "Broadband", s, setup)
+        fast = self.fast(("Ads", ADBLOCK), ("Home", HOME), ("Weather", WEATHER), ("TV", TV), ("Index", INDEX))
+        if not s.latest:
+            body: list[Row | list[Row]] = [*wrapped("No finished speed tests in the last 7 days.", "w")]
+            return {"page": BROADBAND, "subpages": split("Broadband", [], body), "fastext": fast}
+        head = [
+            text(f" Download {s.latest.down:>8.1f} Mbps", "c"),
+            text(f" Upload   {s.latest.up:>8.1f} Mbps", "g"),
+            text(f" Ping     {s.latest.ping:>8.1f} ms", "y"),
+            text(f" Tested {datetime.fromisoformat(s.latest.when):%H:%M %a %d %b}", "w"),
+            text(""),
+        ]
+
+        def week(title: str, speeds: list[float], fg: str) -> list[Row]:
+            most = max(speeds) or 1
+            rows = [text(f" {title}, DAILY AVERAGE", "y")]
+            for d, v in zip(s.days, speeds, strict=True):
+                fill = max(round(27 * v / most), 1 if v else 0)
+                rows.append({"cells": [{"t": f" {date.fromisoformat(d.when[:10]):%a} ", "fg": "w", "bg": "k"},
+                                       {"t": "█" * fill, "fg": fg, "bg": "k"},
+                                       {"t": f" {v:.0f}".ljust(W - 5 - fill), "fg": "w", "bg": "k"}]})  # fmt: skip
+            return rows
+
+        down, up = week("DOWNLOAD", [d.down for d in s.days], "c"), week("UPLOAD", [d.up for d in s.days], "g")
+        a, b = split("Broadband", head, down)[0], split("Broadband", head, up)[0]
+        a[0], b[0] = band("Broadband", "1/2"), band("Broadband", "2/2")
+        return {"page": BROADBAND, "subpages": [a, b], "fastext": fast}
+
+    def ad_blocking(self) -> dict[str, Any]:
+        """AdGuard Home or Pi-hole: queries, the share blocked and, if asked for, the sites."""
+        a = self.feeds.adblock
+        if not a.on or not a.fetched:
+            setup = "Connect AdGuard Home or Pi-hole on the settings page (/settings) to see your ad blocking here."
+            return self._not_yet(ADBLOCK, "Ad Blocking", a, setup)
+        share = min(a.blocked / a.queries, 1) if a.queries else 0
+        body: list[Row | list[Row]] = [
+            text(f" {a.period} on {a.LABEL}", "c"),
+            text(""),
+            text(f" Queries  {a.queries:>11,}", "w"),
+            text(f" Blocked  {a.blocked:>11,}", "r"),
+            text(""),
+            _bar(round(38 * share), "r"),
+            text(f" {share:.1%} blocked", "y"),
+        ]
+        if a.top:
+            body += [text(""), text(" MOST BLOCKED", "y")]
+            for i, (site, n) in enumerate(a.top):
+                count = f"{n:,} "
+                room = W - 2 - len(count)
+                name = site if len(site) <= room else site[: room - 3] + "..."
+                body.append({"cells": [{"t": f" {name}".ljust(W - len(count)), "fg": "wc"[i % 2], "bg": "k"},
+                                       {"t": count, "fg": "g", "bg": "k"}]})  # fmt: skip
+        fast = self.fast(("Speed", BROADBAND), ("Home", HOME), ("Weather", WEATHER), ("TV", TV), ("Index", INDEX))
+        return {"page": ADBLOCK, "subpages": split("Ad Blocking", [], body), "fastext": fast}
+
     def charts(self) -> dict[str, Any]:
         """Your pop charts: the week's top 10 songs, then the top 10 artists."""
         c = self.feeds.charts
@@ -478,8 +633,7 @@ class Pages:
         rows.append(text(""))
         if p.duration:
             fill = round(38 * min(p.offset / p.duration, 1))
-            rows.append({"cells": [{"t": " ", "fg": "w", "bg": "k"}, {"t": "█" * fill, "fg": "y", "bg": "k"},
-                                   {"t": " " * (38 - fill) + " ", "fg": "w", "bg": "b"}]})  # fmt: skip
+            rows.append(_bar(fill, "y"))
             left = f"{max(p.duration - p.offset, 0) // 60000} min left "
             spent = f" {clock(p.offset)} / {clock(p.duration)}"
             rows.append(text(spent + left.rjust(W - len(spent)), "c"))
