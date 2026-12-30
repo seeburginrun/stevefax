@@ -31,9 +31,10 @@ story.
 | Image | Docker, built from `python:3.12-slim` by GitHub Actions |
 
 Outside services: [Open-Meteo](https://open-meteo.com/) for weather,
-[epgshare01](https://epgshare01.online/) for TV listings and [Open Trivia DB](https://opentdb.com/)
-for quiz questions. Home Assistant, Plex, Jellyfin, Mealie, Speedtest Tracker, AdGuard Home and
-Pi-hole are optional and stay on your own network.
+[epgshare01](https://epgshare01.online/) for TV listings, [Open Trivia DB](https://opentdb.com/)
+for quiz questions and [Wikipedia](https://en.wikipedia.org/) for On This Day. Home Assistant, Plex,
+Jellyfin, Mealie, Speedtest Tracker, AdGuard Home, Pi-hole and Unraid are optional and stay on your
+own network. The diary reads the calendar addresses you give it.
 
 ## Run it
 
@@ -62,12 +63,15 @@ uv run pytest
 | Left / Right, Page Up / Page Down | Previous or next page |
 | Up / Down | Previous or next subpage (`1/3`). Subpages also turn every 12 seconds |
 | `r` `g` `y` `c`, or F1–F4 | The red, green, yellow and cyan links on the bottom row |
+| `h` | Hold: this page stays as it is, with no new subpage and no update, until you press it again or change page |
+| `v` | Reveal: shows the hidden answers on the jokes page. You can tap the gap instead |
 | `t` | TV mode: every page in turn, full screen. Any key or click leaves it |
 | `m` | Music on or off |
 | `s` | Music style |
 | `a` | 4:3 as broadcast, or Fill to stretch over the whole window |
 | `x` | CRT: scanlines, glow and a curved-glass edge |
 | `p` | Pop the remote out into a floating window |
+| `z` | Sleep: powers the screen off after 15, 30, 60 or 90 minutes. Each press asks for longer, then turns it off |
 | `o` | Power off: the picture shrinks to a bright line and a dot, like an old TV. `o` or a number turns it back on |
 
 You can also click a headline or a coloured link, or use the remote. The remote sits under the
@@ -84,6 +88,10 @@ screen, or beside it on a wide window. **Full story** opens the original article
 | 472 | Recipes: tonight's meal from Mealie, with its ingredients and method |
 | 473 | Broadband: your latest speed test and the week's daily averages, from Speedtest Tracker |
 | 474 | Ad blocking: the last day's queries and the share blocked, from AdGuard Home or Pi-hole |
+| 475 | Diary: the next 7 days from your calendars |
+| 476 | Jokes and riddles, with the answers hidden until you press Reveal |
+| 477 | Home server: your Unraid array, disks and containers |
+| 478 | On This Day, from Wikipedia |
 | 480 | Pop charts: your week's top 10 songs and artists, from Last.fm or Libre.fm |
 | 600 | TV: what's on now on each channel. 601 onwards: each channel's next day |
 | 700 | Fastext Quiz: 10 questions a round, answered with the coloured keys |
@@ -157,6 +165,44 @@ stevefax reads the numbers every 5 minutes.
 
 **Show the most-blocked sites** adds the top 10. That list hints at what people on your network
 browse, and anyone who can open stevefax can read it, so it starts off.
+
+## Diary
+
+Page 475 shows the next 7 days from up to 5 calendars. On `/settings`, under **Diary**, enter each
+calendar's iCal (`.ics`) address, one per line. In Google Calendar, that's the **Secret address in
+iCal format** in the calendar's settings. Other calendar apps call it a share or subscribe link.
+
+> [!WARNING]
+> Anyone who can open stevefax can read this page.
+
+An iCal address works like a password, so the settings page never shows the ones you saved. To
+change one, enter them all again. stevefax reads the calendars every 15 minutes and keeps the last
+events if a calendar stops answering.
+
+## Jokes and riddles
+
+Page 476 has nine jokes and riddles a day over three subpages. Press **Reveal** (or `v`) to see the
+answers, or tap the gap under a question. stevefax picks them from its own list, with no outside
+service.
+
+## Home server
+
+Page 477 shows your Unraid server's array, how full it is, each disk's temperature and errors, and
+which containers are running. Stopped containers come first. It needs Unraid 7.2 or later, or the
+Unraid Connect plugin.
+
+1. In Unraid, go to **Settings > Management Access > API Keys** and make a key. Give it read-only
+   permission for the array, disks, info and Docker.
+2. On `/settings`, under **Home server**, enter Unraid's address and the key.
+
+stevefax reads the server every 5 minutes and never changes anything on it.
+
+## On This Day
+
+Page 478 shows up to 10 things that happened on today's date, from
+[Wikipedia](https://en.wikipedia.org/wiki/Wikipedia:On_this_day/Today). Wikipedia's list has many
+wars and disasters, so stevefax leaves out events that mention one. It checks for words, so an odd
+one may get through.
 
 ## Pop charts
 
@@ -318,6 +364,24 @@ You can also fix each screen's CRT filter, shape, TV mode, music and music style
 them as "Screen's choice" for its own buttons to decide. That way you can switch a kiosk screen
 to CRT from your phone.
 
+### Alarm clock
+
+Under **Screens**, set an **Alarm** time and its days for a screen. At that time the screen powers on
+and starts its music. The browser has to be open, and it plays sound only if you've clicked in it
+since it opened, or if you start it with `--autoplay-policy=no-user-gesture-required`. To send the
+screen off at night, press **Sleep**.
+
+## Back up and restore
+
+On `/settings`, under **Back up**, click **Download a backup** for one file with your feeds, pages,
+screens, name, icon and server addresses. It leaves out passwords, tokens, API keys, the diary's
+calendar addresses, sign-in and HTTPS. A feed whose address holds a private key keeps it, so look
+after the file.
+
+To restore, choose the file and click **Restore**. That replaces the feeds and settings, then lists
+the tokens to enter again. A token saved on this server stays only if the backup has the same
+address for it.
+
 ## Sign in to the settings
 
 Sign-in is off until you set a password. On `/settings`, under **Sign-in**, enter a password of at
@@ -367,7 +431,7 @@ docker exec stevefax stevefax https-off
 | `/settings` | A password, once you turn sign-in on. Until then, nothing |
 | Sign-in | A scrypt hash of the password, a signed cookie that lasts 30 days, and a pause after 5 wrong passwords in a minute |
 | `POST /api/flash` | A bearer token. `/settings` shows it only to a signed-in browser |
-| Keys, tokens and passwords for other services | Kept in `settings.json` on the server. The settings page never shows them. If you change a server's address, you enter its token again, so nobody can point stevefax at another machine to collect it |
+| Keys, tokens, passwords and calendar addresses for other services | Kept in `settings.json` on the server. The settings page never shows them. If you change a server's address, you enter its token again, so nobody can point stevefax at another machine to collect it |
 | Connections | Plain HTTP until you [turn on HTTPS](#turn-on-https). Over plain HTTP, the password and tokens cross your network unencrypted |
 
 Make the Home Assistant token on a user who isn't an administrator, so a leaked token can only
@@ -385,32 +449,18 @@ flowchart TB
     v7 --> v9["0.9 to 0.10 Pop-out remote, settings"] --> v11["0.11 Power key, Steve, safer settings"]
     v11 --> v12["0.12 Pop-out window, AGPL-3.0 licence"] --> v13["0.13 An on/off switch for every page"]
     v13 --> v14["0.14 Sign-in, Jellyfin, your own name and icon"] --> v15["0.15 HTTPS, horoscopes, pop charts"]
-    v15 --> v16["0.16 Games, recipes, broadband, ad blocking"]
+    v15 --> v16["0.16 Games, recipes, broadband, ad blocking"] --> v17["0.17 Diary, jokes, home server, backup, Hold and Reveal"]
   end
 ```
 
-Next:
-
-- [ ] **A Hold key** that stops the subpages turning while you read, as on a real teletext remote.
-- [ ] **A diary page:** the next week from any calendar that has an iCal (`.ics`) address.
-- [ ] **Back up and restore** the feeds and settings as one file. It would leave out passwords and tokens.
-
-Later:
-
-- [ ] A Reveal key, with a page of jokes and riddles whose answers stay hidden until you press it
-- [ ] A home server page: disks, array and containers from Unraid
-- [ ] An On This Day page, from Wikipedia
-- [ ] A sleep timer that powers the screen off, and an alarm clock that powers it on
-
-Each new page is optional and gets a switch in **Settings > Pages**. Nothing here has a date. To suggest something, open an
+Version 0.17 finished the list, so nothing is waiting. To suggest a page, open an
 [issue](https://github.com/seeburginrun/stevefax/issues).
-
-For what stevefax protects, see [Security](#security).
 
 ## Release
 
 Push a version tag (such as `v0.1.0`) and GitHub Actions builds the image
-`ghcr.io/seeburginrun/stevefax`.
+`ghcr.io/seeburginrun/stevefax`. Then change the version under `<Branch>` in `deploy/stevefax.xml`, and copy
+that file to [unraid-templates](https://github.com/seeburginrun/unraid-templates).
 
 ## Licence
 
@@ -427,6 +477,10 @@ the public domain (CC0).
 Quiz questions come from [Open Trivia DB](https://opentdb.com/) under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). If stevefax can't reach it, it
 uses a few questions of its own.
+
+The On This Day page shows text from
+[Wikipedia](https://en.wikipedia.org/wiki/Wikipedia:On_this_day/Today) under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 The page 850 screenshot shows the poster of [Big Buck Bunny](https://peach.blender.org/)
 (c) copyright Blender Foundation, under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).

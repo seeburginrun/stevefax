@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import html
+import json
 import os
 import secrets
 import signal
@@ -17,6 +18,7 @@ from fastapi import FastAPI, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from stevefax import backup
 from stevefax.adblock import SERVICES as ADBLOCK_SERVICES
 from stevefax.auth import COOKIE, SESSION_S, Auth
 from stevefax.brand import MAX_UPLOAD
@@ -174,7 +176,7 @@ def create_app(
         return JSONResponse(p, headers={"Cache-Control": "no-store"})
 
     @app.get("/settings", response_class=HTMLResponse)
-    async def settings(request: Request, error: str = "") -> str:
+    async def settings(request: Request, error: str = "", note: str = "") -> str:
         rows = "".join(
             f"<tr><td>{f.page}</td><td>{html.escape(f.name)}</td>"
             f"<td class=url>{html.escape(f.url)}</td>"
@@ -185,6 +187,7 @@ def create_app(
             for f in feeds.feeds
         )
         err = f"<p class=err role=alert>{html.escape(error)}</p>" if error else ""
+        err += f"<p class=note role=status>{html.escape(note)}</p>" if note else ""
         town = (feeds.weather.place or {}).get("name", "")
         tv = feeds.tv.settings()
         ha = feeds.home.settings()
@@ -208,14 +211,18 @@ def create_app(
                     ("tv", "TV mode"),
                     ("music", "Music"),
                     ("style", "Style"),
+                    ("alarm_days", "Alarm days"),
                 )  # fmt: skip
             )
+            + f"<label>Alarm <input type=time name=alarm value='{html.escape(s.get('alarm', ''))}'></label> "
             + "<button>Save</button> <button name=forget value=1>Forget</button></form></td></tr>"
             for name, s in sorted(feeds.screens.screens.items())
         )
         page_labels = {"weather": "Weather (400)", "stars": "Horoscopes (470)", "games": "Games (471)",
                        "recipes": "Recipes (472)", "broadband": "Broadband (473)",
-                       "adblock": "Ad Blocking (474)", "charts": "Pop Charts (480)",
+                       "adblock": "Ad Blocking (474)", "diary": "Diary (475)",
+                       "jokes": "Jokes and riddles (476)", "server": "Home Server (477)",
+                       "history": "On This Day (478)", "charts": "Pop Charts (480)",
                        "tv": "TV listings (600 to 629)", "quiz": "Fastext Quiz (700)",
                        "home": "Home Assistant (800)", "now": "Now Playing (850)"}  # fmt: skip
         page_ticks = "".join(
@@ -234,6 +241,9 @@ def create_app(
             f"<option value={k}{' selected' if feeds.adblock.service == k else ''}>{label}</option>"
             for k, label in ADBLOCK_SERVICES.items()
         )
+
+        n = len(feeds.diary.urls)
+        diary_saved = f"{n} saved: leave empty to keep" if n else "https://calendar.example.com/family.ics"
 
         def kept(secret: str, source: Source) -> str:
             failed = f"<br><span class=err>{html.escape(source.error)}</span>" if source.error else ""
@@ -288,8 +298,9 @@ Home Assistant, Plex and Jellyfin.">
 <li><a href=#plex>Plex</a></li><li><a href=#jellyfin>Jellyfin</a></li><li><a href=#charts>Pop charts</a></li>
 <li><a href=#mealie>Recipes</a></li><li><a href=#speedtest>Broadband</a></li>
 <li><a href=#adblock>Ad blocking</a></li>
+<li><a href=#diary>Diary</a></li><li><a href=#server>Home server</a></li>
 <li><a href=#newsflash>Newsflash</a></li><li><a href=#sign-in>Sign-in</a></li>
-<li><a href=#https>HTTPS</a></li></ul></nav>
+<li><a href=#https>HTTPS</a></li><li><a href=#backup>Back up</a></li></ul></nav>
 <main>
 <section id=name><h2>Name and icon</h2>
 <form method=post action=/settings/name class=add>
@@ -332,7 +343,9 @@ number shows nothing. stevefax also stops asking the server behind a page while 
 a name share "default". Each screen has two switches: the remote, and the other buttons. With both
 switches off, the screen fills its display (kiosk mode). A screen picks up changes within 5
 seconds. You can also fix a screen's CRT, shape, TV mode, music and style, or leave them to the
-screen's own buttons. <code>&amp;kiosk=1</code> starts a new screen with both switches off. For
+screen's own buttons. <strong>Alarm</strong> powers the screen on at that time and starts its music, on the
+alarm days (every day if you leave them to the screen). The browser has to be open then.
+<code>&amp;kiosk=1</code> starts a new screen with both switches off. For
 music on a screen nobody touches, start its browser with
 <code>--autoplay-policy=no-user-gesture-required</code>. This page stays at
 <code>/settings</code> whatever a screen shows.</p>
@@ -448,6 +461,28 @@ Show the most-blocked sites</label>
 version 6. <strong>The most-blocked list hints at what people on your network browse</strong>, and anyone who can
 open stevefax can read it, so it starts off. {kept("password", feeds.adblock)}</p>
 </section>
+<section id=diary><h2>Diary</h2><p class=where>Page 475</p>
+<form method=post action=/settings/diary class=add>
+<label>iCal (.ics) addresses, one per line (up to 5)
+<textarea name=urls rows=3 autocomplete=off spellcheck=false placeholder="{diary_saved}"></textarea></label>
+<button>Save</button> <button name=off value=1>Turn it off</button></form>
+<p class=hint>Page 475 shows the next 7 days from your calendars, read every 15 minutes. In Google Calendar, use a
+calendar's <strong>secret address in iCal format</strong>; other calendar apps call it a share or subscribe link.
+<strong>Anyone who can open stevefax can read the page.</strong> The addresses stay in settings.json on this server
+and never show here. To change one, enter them all again.
+{f"<br><span class=err>{html.escape(feeds.diary.error)}</span>" if feeds.diary.error else ""}</p>
+</section>
+<section id=server><h2>Home server</h2><p class=where>Page 477</p>
+<form method=post action=/settings/server class=add>
+<label>Unraid address <input name=url type=url value="{html.escape(feeds.server.url)}"
+placeholder=http://192.168.1.20></label>
+<label>API key <input name=token type=password autocomplete=off
+placeholder="{"Saved: leave empty to keep it" if feeds.server.token else "Unraid settings, API Keys"}"></label>
+<button>Save</button></form>
+<p class=hint>Page 477 shows the array, each disk and your containers, read every 5 minutes. It needs Unraid 7.2 or
+later. In Unraid, go to Settings, Management Access, API Keys, and give the key read-only permission for the array,
+disks, info and Docker. {kept("API key", feeds.server)}</p>
+</section>
 <section id=newsflash><h2>Newsflash</h2>
 <p class=hint>Home Assistant (or anything else) can put a flashing message on every screen:
 <code>POST http://{host}/api/flash</code> with the header
@@ -461,6 +496,16 @@ An empty text clears it.</p>
 </section>
 <section id=https><h2>HTTPS</h2>
 {https_section(request)}
+</section>
+<section id=backup><h2>Back up</h2>
+<p><a href=/settings/backup download>Download a backup</a></p>
+<p class=hint>One file with your feeds, pages, screens, name, icon and the addresses of your servers. It leaves out
+every password, token and API key, the diary's calendar addresses, sign-in and HTTPS. A feed whose address holds a
+private key keeps it, so look after the file.</p>
+<form method=post action=/settings/restore enctype=multipart/form-data class=add>
+<label>Backup file <input name=file type=file accept=.json,application/json required></label>
+<button>Restore</button></form>
+<p class=hint>Restoring replaces your feeds and those settings. Then enter the tokens it asks for.</p>
 </section>
 </main></div></body></html>""")
 
@@ -634,7 +679,8 @@ and restart the container.</p>"""
         if forget:
             feeds.screens.forget(name)
         else:
-            feeds.screens.set(name, remote == "1", controls == "1", {k: str(form.get(k, "")) for k in OPTIONS})
+            options = {k: str(form.get(k, "")) for k in (*OPTIONS, "alarm")}
+            feeds.screens.set(name, remote == "1", controls == "1", options)
         return RedirectResponse("/settings#screens", status_code=303)
 
     @app.get("/api/screen")
@@ -680,6 +726,43 @@ and restart the container.</p>"""
     @app.post("/settings/speedtest")
     async def speedtest_settings(request: Request, url: str = Form(""), token: str = Form("")) -> Response:
         return await save_source(request, feeds.speedtest, url, token)
+
+    @app.post("/settings/server")
+    async def server_settings(request: Request, url: str = Form(""), token: str = Form("")) -> Response:
+        return await save_source(request, feeds.server, url, token)
+
+    @app.post("/settings/diary")
+    async def diary_settings(request: Request, urls: str = Form(""), off: str = Form("")) -> Response:
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if off or urls.strip():
+            if err := feeds.diary.configure([] if off else urls.splitlines()):
+                return RedirectResponse(f"/settings?error={quote(err)}#diary", status_code=303)
+            async with httpx.AsyncClient(timeout=15, transport=feeds.transport) as client:
+                await feeds.diary.refresh(client, force=True)
+        return RedirectResponse("/settings#diary", status_code=303)
+
+    @app.get("/settings/backup")
+    async def backup_file() -> JSONResponse:
+        name = f"stevefax-backup-{time.strftime('%Y-%m-%d')}.json"
+        headers = {"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"}
+        return JSONResponse(backup.make(feeds, version("stevefax")), headers=headers)
+
+    @app.post("/settings/restore")
+    async def restore(request: Request, file: UploadFile) -> Response:
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        raw = await file.read(backup.MAX_BYTES + 1)
+        try:
+            data = json.loads(raw) if len(raw) <= backup.MAX_BYTES else None
+        except (ValueError, RecursionError):
+            data = None
+        err, todo = backup.restore(feeds, data)
+        if err:
+            return RedirectResponse(f"/settings?error={quote(err)}#backup", status_code=303)
+        await feeds.refresh()
+        note = "Your backup is back." + (f" Still to do: {'; '.join(todo)}." if todo else "")
+        return RedirectResponse(f"/settings?note={quote(note)}", status_code=303)
 
     @app.post("/settings/adblock")
     async def adblock_settings(

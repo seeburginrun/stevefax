@@ -17,7 +17,9 @@ OPTIONS: dict[str, tuple[str, ...]] = {
     "tv": ("on", "off"),
     "music": ("on", "off"),
     "style": ("jazz", "bossa", "synth", "ambient", "chip"),
+    "alarm_days": ("every day", "weekdays", "weekends"),
 }
+ALARM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")  # when the alarm clock powers the screen on
 MAX_SCREENS = 30
 
 
@@ -50,6 +52,8 @@ class Screens:
             for k, allowed in OPTIONS.items():
                 if (v := (options or {}).get(k, "")) in allowed:
                     s[k] = v
+            if ALARM.match(alarm := (options or {}).get("alarm", "")):
+                s["alarm"] = alarm
             self.screens[name] = s
             self._save()
 
