@@ -7,7 +7,7 @@ import httpx
 
 from stevefax.feeds import Feeds, Story, validate
 from stevefax.mosaic import FULL, LEFT, RIGHT, cell, encode, word
-from stevefax.pages import Pages
+from stevefax.pages import ROWS, Pages, height
 from stevefax.tv import parse as parse_guide
 from stevefax.tv import xmltv_time
 from stevefax.weather import compass, describe
@@ -83,6 +83,11 @@ async def test_weather_and_tv_pages(tmp_path: Path) -> None:
         await feeds.tv.refresh(c, now=datetime.now(UTC), force=True)
     assert json.loads((tmp_path / "settings.json").read_text())["weather"]["lat"] == 53.8  # rounded
     pages = Pages(feeds)
+    fetched = feeds.weather.forecast.fetched
+    assert "Out of date" not in json.dumps(pages.page(400))
+    feeds.weather.forecast.fetched = "2026-12-11T14:05:00+00:00"
+    assert "Out of date" in json.dumps(pages.page(400)) and height(pages.page(400)["subpages"][0]) <= ROWS
+    feeds.weather.forecast.fetched = fetched
     w = pages.page(400)
     rows = ["".join(c["t"] for c in r["cells"]) for r in w["subpages"][0]]
     assert any("NOW 7°C" in r for r in rows) and any("Light rain" in r for r in rows)

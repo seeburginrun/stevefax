@@ -257,7 +257,7 @@ class Feeds:
             timeout=15,
             follow_redirects=True,
             transport=self.transport,
-            headers={"User-Agent": "stevefax/0.17 (RSS reader)"},
+            headers={"User-Agent": "stevefax/0.18 (RSS reader)"},
         ) as client:
             jobs = [self.fetch(client, f) for f in list(self.feeds)]
             jobs += [self.weather.refresh(client)] if self.page_on("weather") else []

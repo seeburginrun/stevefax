@@ -104,6 +104,9 @@ disappears from the index, the Fastext keys and TV mode, and stevefax stops aski
 behind it. The index lists a page only once it's set up, so Weather appears
 after you set a town.
 
+When a feed or the weather hasn't updated for an hour, its pages keep the last version and show a
+red line at the top with the time of the last update.
+
 ## TV listings
 
 stevefax reads the free XMLTV guides from [epgshare01](https://epgshare01.online/) every 3
@@ -450,10 +453,11 @@ flowchart TB
     v11 --> v12["0.12 Pop-out window, AGPL-3.0 licence"] --> v13["0.13 An on/off switch for every page"]
     v13 --> v14["0.14 Sign-in, Jellyfin, your own name and icon"] --> v15["0.15 HTTPS, horoscopes, pop charts"]
     v15 --> v16["0.16 Games, recipes, broadband, ad blocking"] --> v17["0.17 Diary, jokes, home server, backup, Hold and Reveal"]
+    v17 --> v18["0.18 Out-of-date notice"]
   end
 ```
 
-Version 0.17 finished the list, so nothing is waiting. To suggest a page, open an
+Version 0.18 added the out-of-date notice, and nothing else is waiting. To suggest a page, open an
 [issue](https://github.com/seeburginrun/stevefax/issues).
 
 ## Release
