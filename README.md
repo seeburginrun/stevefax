@@ -389,9 +389,21 @@ flowchart TB
   end
 ```
 
-Nothing is waiting: 0.16 finished the list. To suggest a page, open an
-[issue](https://github.com/seeburginrun/stevefax/issues). Each new page is optional and gets a switch
-in **Settings > Pages**.
+Next:
+
+- [ ] **A Hold key** that stops the subpages turning while you read, as on a real teletext remote.
+- [ ] **A diary page:** the next week from any calendar that has an iCal (`.ics`) address.
+- [ ] **Back up and restore** the feeds and settings as one file. It would leave out passwords and tokens.
+
+Later:
+
+- [ ] A Reveal key, with a page of jokes and riddles whose answers stay hidden until you press it
+- [ ] A home server page: disks, array and containers from Unraid
+- [ ] An On This Day page, from Wikipedia
+- [ ] A sleep timer that powers the screen off, and an alarm clock that powers it on
+
+Each new page is optional and gets a switch in **Settings > Pages**. Nothing here has a date. To suggest something, open an
+[issue](https://github.com/seeburginrun/stevefax/issues).
 
 For what stevefax protects, see [Security](#security).
 
