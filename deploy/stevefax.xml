@@ -22,8 +22,8 @@
   <Screenshot>https://raw.githubusercontent.com/seeburginrun/stevefax/main/docs/page-850-now-playing.png</Screenshot>
   <DefaultTagDescription>The newest release. Unraid tells you when there is an update</DefaultTagDescription>
   <Branch>
-    <Tag>v0.17.0</Tag>
-    <TagDescription>Stay on 0.17.0. It never updates: to move to a newer release, change the tag in Repository</TagDescription>
+    <Tag>v0.18.0</Tag>
+    <TagDescription>Stay on 0.18.0. It never updates: to move to a newer release, change the tag in Repository</TagDescription>
   </Branch>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <PostArgs/>
