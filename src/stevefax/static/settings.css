@@ -41,6 +41,7 @@ section:first-child { border-top: 0; }
 .where { color: var(--c); margin: 4px 0 16px; }
 .hint { color: var(--ink-2); max-width: 64ch; }
 .err { color: var(--r); }
+.note { color: var(--y); max-width: 64ch; }
 /* the security notice: boxed in teletext yellow, so it reads before the sections */
 .warn { max-width: 64ch; margin: 16px 0 0; padding: 8px 16px; border: 1px solid var(--y); border-radius: 8px; background: var(--field); }
 code { font: 15px/1.4 var(--font-code); color: var(--w); overflow-wrap: anywhere; }
@@ -69,6 +70,7 @@ td.url { word-break: break-all; color: var(--ink-2); }
 /* forms */
 form.add { display: grid; gap: 16px; max-width: 560px; margin-top: 16px; }
 label { display: grid; gap: 4px; }
+textarea { resize: vertical; width: 100%; }
 label.check, form.inline label { display: inline-flex; gap: 8px; align-items: center; }
 form.inline { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 input, textarea, select { font: inherit; padding: 8px 12px; background: var(--field); color: var(--w); border: 1px solid var(--rule); border-radius: 8px; }

@@ -25,7 +25,8 @@ log = logging.getLogger(__name__)
 
 RESERVED = {400: 400, 470: 480, 600: 629, 700: 700, 800: 800, 850: 850}  # see pages.py
 # the pages /settings can turn off
-SWITCHES = ("weather", "stars", "games", "recipes", "broadband", "adblock", "charts", "tv", "quiz", "home", "now")
+SWITCHES = ("weather", "stars", "games", "recipes", "broadband", "adblock", "diary", "jokes", "server",
+            "history", "charts", "tv", "quiz", "home", "now")  # fmt: skip
 STORIES = 29  # pages after the feed's index page: 101 is the index, 102-130 the stories
 MAX_BYTES = 3 * 1024 * 1024
 REFRESH_S = 300
@@ -53,6 +54,10 @@ class Feed:
     stories: list[Story] = field(default_factory=list)
     fetched: str = ""  # ISO time of the last good fetch
     error: str = ""
+
+    def moved(self, to: "Feed") -> "Feed":
+        """This feed's stories under another name and page."""
+        return Feed(to.name, to.url, to.page, self.stories, self.fetched, self.error)
 
 
 def clean(text: str) -> str:
@@ -89,7 +94,7 @@ def validate(name: str, url: str, page: int, others: list[Feed]) -> str | None:
         return "Pick a page from 101 to 899 (100 is the index)."
     for first, last in RESERVED.items():
         if page <= last and first <= page + STORIES:
-            names = {400: "the weather", 470: "horoscopes, games, recipes, broadband, ad blocking and pop charts",
+            names = {400: "the weather", 470: "horoscopes, games, the diary, pop charts and other built-in pages",
                      600: "the TV listings",
                      700: "the quiz",
                      800: "Home Assistant"}  # fmt: skip
@@ -137,10 +142,14 @@ class Feeds:
 
         self.charts = Charts(data)
         from stevefax.adblock import AdBlock
+        from stevefax.diary import Diary
+        from stevefax.history import History
         from stevefax.mealie import Mealie
+        from stevefax.server import Server
         from stevefax.speedtest import Speedtest
 
         self.mealie, self.speedtest, self.adblock = Mealie(data), Speedtest(data), AdBlock(data)
+        self.diary, self.server, self.history = Diary(data), Server(data), History()
         flash = settings.read(data / "flash.json")  # kept so a restart doesn't drop a flash still showing
         self.flash: dict[str, Any] = flash if flash.get("until", 0) > time.time() else {}  # id, title, text, until
         self.switches: dict[str, bool] = {}
@@ -160,6 +169,8 @@ class Feeds:
         self.mealie.enabled = self.page_on("recipes")
         self.speedtest.enabled = self.page_on("broadband")
         self.adblock.enabled = self.page_on("adblock")
+        self.diary.enabled = self.page_on("diary")
+        self.server.enabled = self.page_on("server")
         if save:
             settings.update(self.data / "settings.json", pages=self.switches)
 
@@ -246,14 +257,16 @@ class Feeds:
             timeout=15,
             follow_redirects=True,
             transport=self.transport,
-            headers={"User-Agent": "stevefax/0.1 (RSS reader)"},
+            headers={"User-Agent": "stevefax/0.17 (RSS reader)"},
         ) as client:
             jobs = [self.fetch(client, f) for f in list(self.feeds)]
             jobs += [self.weather.refresh(client)] if self.page_on("weather") else []
             jobs += [self.tv.refresh(client)] if self.page_on("tv") else []
             jobs += [self.quiz.refresh(client)] if self.page_on("quiz") else []
+            jobs += [self.history.refresh(client)] if self.page_on("history") else []
             # these do nothing unless set up and switched on
-            jobs += [x.refresh(client) for x in (self.charts, self.mealie, self.speedtest, self.adblock)]
+            jobs += [x.refresh(client) for x in (self.charts, self.mealie, self.speedtest, self.adblock, self.diary,
+                                               self.server)]  # fmt: skip
             await asyncio.gather(*jobs)
         self.save_cache()
 

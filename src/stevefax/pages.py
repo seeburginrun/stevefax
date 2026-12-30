@@ -4,7 +4,7 @@ A page is 24 rows of 40 characters. Row 0 (the header with the page number and c
 23 (the four coloured Fastext links) are drawn by the browser; a page here is rows 1 to 22.
 Each row is a list of cells ``{"t": text, "fg": colour, "bg": colour}``, and ``"dh": true``
 makes it double height (it then fills two rows), and ``"go": n`` makes the row a link to
-page n. Colours are the teletext eight:
+page n. ``"hide": true`` leaves a row blank until someone presses Reveal. Colours are the teletext eight:
 k (black), r, g, y, b, m, c, w.
 """
 
@@ -12,11 +12,14 @@ import textwrap
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from stevefax.diary import Diary
 from stevefax.feeds import Feed, Feeds, Story
 from stevefax.games import issue
 from stevefax.ha import value
+from stevefax.jokes import today as jokes_today
 from stevefax.mealie import Meal
 from stevefax.mosaic import ICONS, STEVE, encode, word
+from stevefax.server import KINDS, size
 from stevefax.source import Source
 from stevefax.stars import COLOURS, SIGNS, reading
 from stevefax.weather import describe
@@ -30,6 +33,10 @@ GAMES = 471
 RECIPES = 472
 BROADBAND = 473
 ADBLOCK = 474
+DIARY = 475
+JOKES = 476
+SERVER = 477
+HISTORY = 478
 CHARTS = 480
 TV = 600
 QUIZ = 700
@@ -45,6 +52,10 @@ SWITCHED = {
     RECIPES: "recipes",
     BROADBAND: "broadband",
     ADBLOCK: "adblock",
+    DIARY: "diary",
+    JOKES: "jokes",
+    SERVER: "server",
+    HISTORY: "history",
     CHARTS: "charts",
     TV: "tv",
     QUIZ: "quiz",
@@ -173,6 +184,8 @@ class Pages:
             RECIPES: f.mealie.on,
             BROADBAND: f.speedtest.on,
             ADBLOCK: f.adblock.on,
+            DIARY: f.diary.on,
+            SERVER: f.server.on,
             NOW: f.plex.on or f.jellyfin.on,
         }.get(n, True)
 
@@ -221,6 +234,14 @@ class Pages:
             return self.broadband()
         if n == ADBLOCK:
             return self.ad_blocking()
+        if n == DIARY:
+            return self.diary()
+        if n == JOKES:
+            return self.jokes()
+        if n == SERVER:
+            return self.server()
+        if n == HISTORY:
+            return self.history()
         if n == CHARTS:
             return self.charts()
         if n == HOME:
@@ -252,6 +273,10 @@ class Pages:
             ("Recipes", RECIPES),
             ("Broadband", BROADBAND),
             ("Ad Blocking", ADBLOCK),
+            ("Diary", DIARY),
+            ("Jokes", JOKES),
+            ("Home Server", SERVER),
+            ("On This Day", HISTORY),
             ("Pop Charts", CHARTS),
             ("TV", TV),
             ("Quiz", QUIZ),
@@ -527,6 +552,143 @@ class Pages:
         fast = self.fast(("Speed", BROADBAND), ("Home", HOME), ("Weather", WEATHER), ("TV", TV), ("Index", INDEX))
         return {"page": ADBLOCK, "subpages": split("Ad Blocking", [], body), "fastext": fast}
 
+    def diary(self) -> dict[str, Any]:
+        """The next 7 days from the calendars set up on /settings."""
+        d = self.feeds.diary
+        fast = self.fast(("Weather", WEATHER), ("Home", HOME), ("Recipes", RECIPES), ("TV", TV), ("Index", INDEX))
+        days = d.days()
+        body: list[Row | list[Row]] = []
+        for i, (day, events) in enumerate(days):
+            now = datetime.now().astimezone()
+            title = {0: "TODAY", 1: "TOMORROW"}.get((day.date() - now.date()).days, f"{day:%A}".upper())
+            lines = []
+            for e in events:
+                at, what = Diary.line(e, day)
+                for j, part in enumerate(textwrap.wrap(what, W - 11)[:3]):
+                    lines.append({"cells": [{"t": f" {at if j == 0 else ''}".ljust(10), "fg": "c", "bg": "k"},
+                                            {"t": part.ljust(W - 10), "fg": "w", "bg": "k"}]})  # fmt: skip
+            # a day's title stays with its first line
+            body += [text("")] if i else []
+            body += [[text(f" {title}  {day.day} {day:%b}", "y"), lines[0]], *lines[1:]]
+        if not body:
+            waiting = d.on and not d.found
+            msg = "Add a calendar's iCal address on the settings page (/settings) to see your next week here."
+            if d.on:
+                msg = (
+                    "Waiting for your calendar. This takes a few minutes."
+                    if waiting
+                    else "Nothing on for the next 7 days."
+                )
+            body = [*wrapped(msg, "w")]
+        if d.error:
+            body += [text(""), *wrapped(f"Last try failed: {d.error}", "r")]
+        return {"page": DIARY, "subpages": split("Diary", [], body), "fastext": fast}
+
+    def jokes(self, day: date | None = None) -> dict[str, Any]:
+        """Two jokes and a riddle a subpage, each answer hidden until Reveal."""
+        parts = jokes_today(day or date.today())
+        subs = []
+        for i, jokes in enumerate(parts):
+            rows: list[Row] = [band("Jokes & Riddles", f"{i + 1}/{len(parts)}"), text("")]
+            for kind, question, answer in jokes:
+                rows += [text(f" {kind.upper()}", "g"), *wrapped(question, "w")]
+                rows += [{**r, "hide": True} for r in wrapped(answer, "y")]
+                rows += [text("")]
+            rows += [text(" Press REVEAL for the answers", "c")]
+            subs.append(rows)
+        fast = self.fast(("Games", GAMES), ("Quiz", QUIZ), ("Stars", STARS), ("Index", INDEX))
+        return {"page": JOKES, "reveal": True, "subpages": subs, "fastext": fast}
+
+    def server(self) -> dict[str, Any]:
+        """Unraid: the array and what needs a look, then the disks, then the containers."""
+        s = self.feeds.server
+        if not s.on or not s.fetched:
+            setup = "Connect Unraid on the settings page (/settings) to see your home server here."
+            return self._not_yet(SERVER, "Home Server", s, setup)
+        ok = s.state == "STARTED"
+
+        def pair(label: str, value: str, fg: str = "w") -> Row:
+            return {"cells": [{"t": f" {label}".ljust(14), "fg": "c", "bg": "k"},
+                              {"t": value[: W - 14].ljust(W - 14), "fg": fg, "bg": "k"}]}  # fmt: skip
+
+        rows: list[Row] = [pair("Server", s.name, "y")] if s.name else []
+        rows += [pair("Array", s.state.replace("_", " ").capitalize(), "g" if ok else "r")]
+        if s.boot:
+            up = max(datetime.now(UTC) - s.boot, timedelta())
+            hours = up.seconds // 3600
+            rows += [pair("Up for", f"{up.days} days, {hours} hours" if up.days else f"{hours} hours")]
+        rows += [pair("Processor", f"{s.cpu:.0f}%")] if s.cpu is not None else []
+        rows += [pair("Memory", f"{s.memory:.0f}%")] if s.memory is not None else []
+        if s.size:
+            share = min(s.used / s.size, 1)
+            rows += [
+                text(""),
+                text(f" {size(s.used)} used of {size(s.size)} ({share:.0%})", "w"),
+                _bar(round(38 * share), "c"),
+            ]
+        stopped = [name for name, running in s.containers if not running]
+        if s.containers:
+            up_n = len(s.containers) - len(stopped)
+            rows += [
+                text(""),
+                pair("Containers", f"{up_n} of {len(s.containers)} running", "g" if not stopped else "y"),
+            ]
+        bad = [d for d in s.disks if d.status != "DISK_OK" or d.errors]
+        rows += [text(""), *wrapped("Look at: " + ", ".join(d.name for d in bad), "r")] if bad else []
+        rows += [text(""), text(f" Updated {datetime.fromtimestamp(s.fetched):%H:%M}", "c")]
+        parts: list[tuple[str, list[Row], list[Row | list[Row]]]] = [("Home Server", [], [*rows])]
+        if s.disks:
+            table: list[Row | list[Row]] = []
+            for kind, title in KINDS.items():
+                if group := [d for d in s.disks if d.kind == kind]:
+                    table += [text("")] if table else []
+                    lines = [text(f" {title.upper()}", "g")]
+                    for d in group:
+                        full = f"{d.used / d.size:.0%}" if d.size else "-"
+                        temp = f"{d.temp}°C" if d.temp is not None else "asleep"
+                        state = "Errors" if d.errors else "OK" if d.status == "DISK_OK" else "Check"
+                        room = size(d.size) if d.size else ""
+                        lines.append(
+                            text(
+                                f" {d.name[:11]:<11} {room:>7} {full:>4}  {temp:>6} {state}",
+                                "w" if state == "OK" else "r",
+                            )
+                        )
+                    table += [lines[:2], *lines[2:]]
+            parts.append(("Disks", [], table))
+        if s.containers:
+            parts.append(("Containers", [], [
+                {"cells": [{"t": f" {name}"[: W - 9].ljust(W - 9), "fg": "w", "bg": "k"},
+                           {"t": ("running" if on else "stopped").ljust(9), "fg": "g" if on else "r", "bg": "k"}]}
+                for name, on in s.containers]))  # fmt: skip
+        subs = [sub for title, head, rows_ in parts for sub in split(title, head, rows_)]
+        fast = self.fast(("Ads", ADBLOCK), ("Speed", BROADBAND), ("Home", HOME), ("Weather", WEATHER), ("Index", INDEX))
+        return {"page": SERVER, "subpages": subs, "fastext": fast}
+
+    def history(self) -> dict[str, Any]:
+        """On This Day, oldest first, from Wikipedia."""
+        h = self.feeds.history
+        fast = self.fast(("Stars", STARS), ("Jokes", JOKES), ("Quiz", QUIZ), ("TV", TV), ("Index", INDEX))
+        if h.day != date.today() or not h.events:
+            msg = (
+                "Nothing to show for today." if h.day == date.today() else "Today's page arrives within a few minutes."
+            )
+            body: list[Row | list[Row]] = [*wrapped(msg, "w")]
+            body += [text(""), *wrapped(f"Last try failed: {h.error}", "r")] if h.error else []
+            return {"page": HISTORY, "subpages": split("On This Day", [], body), "fastext": fast}
+        body = []
+        for i, (year, what) in enumerate(h.events):
+            when_ = str(year) if year > 0 else f"{-year} BC"
+            lines = textwrap.wrap(what, W - 8)[:7]
+            rows = [{"cells": [{"t": f" {when_ if j == 0 else ''}".ljust(8), "fg": "y", "bg": "k"},
+                               {"t": line.ljust(W - 8), "fg": "wc"[i % 2], "bg": "k"}]}
+                    for j, line in enumerate(lines)]  # fmt: skip
+            body.append([*rows, text("")])
+        body.append(text(" From Wikipedia, CC BY-SA 4.0", "g"))
+        day = date.today()
+        head = [text(f" {day.day} {day:%B}", "g"), text("")]
+        return {"page": HISTORY, "subpages": split("On This Day", head, body), "fastext": fast}
+
     def charts(self) -> dict[str, Any]:
         """Your pop charts: the week's top 10 songs, then the top 10 artists."""
         c = self.feeds.charts
@@ -641,7 +803,7 @@ class Pages:
 
     def tour(self) -> list[int]:
         """The pages TV mode shows, in order: the index, the weather, then each section."""
-        out = [INDEX, *(n for n in (WEATHER, HOME) if self.shown(n))]
+        out = [INDEX, *(n for n in (WEATHER, DIARY, HOME) if self.shown(n))]
         out += [NOW] if self.shown(NOW) and (self.feeds.plex.playing or self.feeds.jellyfin.playing) else []
         out += [TV, *(TV + 1 + i for i in range(len(self.tv_channels())))] if self.shown(TV) else []
         for f in self.feeds.feeds:

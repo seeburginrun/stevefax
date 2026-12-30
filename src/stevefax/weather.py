@@ -117,6 +117,12 @@ class Weather:
         self._save()
         return None
 
+    def set_place(self, place: dict[str, Any] | None) -> None:
+        """A place already looked up, from a backup."""
+        if place != self.place:
+            self.place, self.forecast = place, None
+            self._save()
+
     def _save(self) -> None:
         settings.update(self.file, weather=self.place)
 

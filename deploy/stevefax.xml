@@ -12,11 +12,19 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/seeburginrun/stevefax/issues</Support>
   <Project>https://github.com/seeburginrun/stevefax</Project>
-  <Overview>Teletext pages for your home server, like the TV text services of the 1980s and 90s. Your RSS feeds become news pages, with weather, TV listings, a quiz, Home Assistant and what is playing on Plex alongside them. Change page with the number keys, and use the colour keys as Fastext. Set it up on its /settings page, with an optional password. Keep it on your LAN.</Overview>
+  <Overview>Teletext pages for your home server, like the TV text services of the 1980s and 90s. Your RSS feeds become news pages, with weather, TV listings, a quiz, Home Assistant, your diary, your Unraid server and what is playing on Plex or Jellyfin alongside them. Change page with the number keys, and use the colour keys as Fastext. Set it up on its /settings page, with an optional password. Keep it on your LAN.</Overview>
   <Category>Tools: Other:</Category>
   <WebUI>http://[IP]:[PORT:8750]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/seeburginrun/unraid-templates/main/stevefax.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/seeburginrun/stevefax/main/src/stevefax/static/icon.png</Icon>
+  <Screenshot>https://raw.githubusercontent.com/seeburginrun/stevefax/main/docs/page-100.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/seeburginrun/stevefax/main/docs/page-601-crt.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/seeburginrun/stevefax/main/docs/page-850-now-playing.png</Screenshot>
+  <DefaultTagDescription>The newest release. Unraid tells you when there is an update</DefaultTagDescription>
+  <Branch>
+    <Tag>v0.17.0</Tag>
+    <TagDescription>Stay on 0.17.0. It never updates: to move to a newer release, change the tag in Repository</TagDescription>
+  </Branch>
   <ExtraParams>--restart unless-stopped</ExtraParams>
   <PostArgs/>
   <CPUset/>

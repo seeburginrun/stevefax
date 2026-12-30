@@ -10,6 +10,7 @@
   var tvButton = document.getElementById("tv"), musicButton = document.getElementById("music");
   var aspectButton = document.getElementById("aspect"), crtButton = document.getElementById("crt");
   var styleButton = document.getElementById("style");
+  var holdButton = document.getElementById("hold"), revealButton = document.getElementById("reveal"), sleepButton = document.getElementById("sleep");
   var view = { fill: false, crt: false };
   var COLOURS = ["r", "g", "y", "c"], NAMES = ["RED", "GREEN", "YELLOW", "CYAN"];
 
@@ -107,6 +108,49 @@
     if (q.phase === "end") { if (i === 0) quizStart(); else if (i === 3) load(100); }
   }
 
+  // Hold: the page stays as it is, with no new subpage and no fresh copy, until Hold again or another page
+  function setHold(on) {
+    state.hold = on; holdButton.setAttribute("aria-pressed", String(on));
+    tick(); rotate();
+  }
+  // Reveal: shows the rows a page keeps hidden (r.hide), such as the answers on the jokes page
+  function setReveal(on) {
+    state.reveal = on; revealButton.setAttribute("aria-pressed", String(on)); draw();
+  }
+
+  // Sleep: powers the screen off after a while. Each press asks for longer, then turns it off again
+  var SLEEPS = [0, 15, 30, 60, 90], sleep = { at: 0, minutes: 0 };
+  function setSleep(minutes) {
+    sleep.minutes = minutes; sleep.at = minutes ? Date.now() + minutes * 60000 : 0;
+    sleepButton.setAttribute("aria-pressed", String(!!minutes)); showSleep();
+  }
+  function showSleep() {
+    var left = Math.max(1, Math.ceil((sleep.at - Date.now()) / 60000)), label = sleep.at ? "Sleep " + left + "m" : "Sleep off";
+    if (sleepButton.textContent !== label) sleepButton.textContent = label;
+  }
+  // The alarm clock, set for this screen on /settings: powers it on and starts the music. It has 5 minutes
+  // to go off in, because browsers slow the timers of a tab nobody can see
+  var alarm = { at: "", days: "", rung: "" };
+  function minuteOf(d) { return d.getHours() * 60 + d.getMinutes(); }
+  function setAlarm(at, days) {
+    if (at === alarm.at && days === alarm.days) return;
+    alarm.at = at; alarm.days = days; alarm.rung = "";
+    var now = new Date(), p = at.split(":");
+    if (at && minuteOf(now) >= +p[0] * 60 + +p[1]) alarm.rung = now.toDateString();  // it's past that time today
+  }
+  function checkAlarm(now) {
+    if (!alarm.at || alarm.rung === now.toDateString()) return;
+    var p = alarm.at.split(":"), late = minuteOf(now) - (+p[0] * 60 + +p[1]), weekend = now.getDay() % 6 === 0;
+    if (late < 0 || late >= 5 || (alarm.days === "weekdays" && weekend) || (alarm.days === "weekends" && !weekend)) return;
+    alarm.rung = now.toDateString();
+    setPower(true); setMusic(true);
+  }
+  function clocks() {
+    tick();
+    if (sleep.at) { showSleep(); if (Date.now() >= sleep.at) { setSleep(0); setPower(false); } }
+    checkAlarm(new Date());
+  }
+
   function remember(name, value) { try { localStorage.setItem("stevefax-" + name, value); } catch (e) { /* private mode */ } }
   function recall(name) { try { return localStorage.getItem("stevefax-" + name); } catch (e) { return null; } }
 
@@ -146,7 +190,7 @@
     var date = days[d.getDay()] + " " + two(d.getDate()) + " " + months[d.getMonth()];
     var row = document.createElement("div");
     row.className = "row";
-    row.append(span(" P" + target + "  ", "w"), span(pad(brand, 8) + " " + state.shown + " ", "y"),
+    row.append(state.hold && !state.typed ? span(" HOLD  ", "g") : span(" P" + target + "  ", "w"), span(pad(brand, 8) + " " + state.shown + " ", "y"),
                span(pad(date + " ", 11), "w"), span(pad(two(d.getHours()) + ":" + two(d.getMinutes()) + "/" + two(d.getSeconds()), 9), "y"));
     return row;
   }
@@ -155,8 +199,11 @@
     var row = document.createElement("div");
     row.className = "row" + (r.dh ? " dh" : "") + (r.blink ? " blink" : "");
     var go = r.go || 0;
+    var hidden = r.hide && !state.reveal;
+    if (hidden) row.dataset.reveal = "1";  // tap it to reveal, for screens with no remote
     r.cells.forEach(function (c) {
       var el = span("", c.fg, c.bg, go);
+      if (hidden) { el.textContent = pad("", c.t.length); row.append(el); return; }
       if (r.fast !== undefined) { el.dataset.fast = r.fast; el.style.cursor = "pointer"; }
       if (r.dh) { var i = document.createElement("i"); i.textContent = c.t; el.append(i); } else { el.textContent = c.t; }
       row.append(el);
@@ -200,8 +247,8 @@
 
   function rotate() {
     clearInterval(rotateTimer);
-    if (state.data && state.data.subpages.length > 1) {
-      rotateTimer = setInterval(function () { state.sub++; draw(); }, tv.on ? TV_SUB_MS : ROTATE_MS);
+    if (state.data && state.data.subpages.length > 1 && !state.hold) {
+      rotateTimer = setInterval(function () { state.sub++; setReveal(false); }, tv.on ? TV_SUB_MS : ROTATE_MS);
     }
     if (tv.on) {
       clearTimeout(tv.timer);
@@ -260,6 +307,7 @@
   // ask for a page; the header's page number rolls while it "searches", as on a real set
   function load(n, step, keepSub) {
     state.page = n; state.typed = ""; state.rolling = !keepSub;
+    if (!keepSub) { if (state.hold) setHold(false); state.reveal = false; }
     var started = Date.now(), roll = keepSub ? null : setInterval(function () {
       state.shown = state.shown >= 899 ? 100 : state.shown + 1; tick();
     }, 45);
@@ -278,6 +326,8 @@
         if (history.replaceState) history.replaceState(null, "", "#" + state.page);
         storyLink.hidden = !(state.data && state.data.link);
         if (state.data && state.data.link) storyLink.href = state.data.link;
+        revealButton.disabled = !(state.data && state.data.reveal);
+        revealButton.setAttribute("aria-pressed", String(!!state.reveal));
         draw(); rotate();
       }, keepSub ? 0 : Math.max(0, 500 - (Date.now() - started)));
     }).catch(function () {
@@ -332,9 +382,12 @@
     if (k === "ArrowRight" || k === "PageDown" || k === "+") { load(state.page, 1); return true; }
     if (k === "ArrowLeft" || k === "PageUp" || k === "-") { load(state.page, -1); return true; }
     if ((k === "ArrowDown" || k === "ArrowUp") && state.data && state.data.subpages.length > 1) {
-      state.sub += k === "ArrowDown" ? 1 : state.data.subpages.length - 1; draw(); rotate(); return true;
+      state.sub += k === "ArrowDown" ? 1 : state.data.subpages.length - 1; setReveal(false); rotate(); return true;
     }
     if (k === "Escape" && state.typed) { state.typed = ""; tick(); return true; }
+    if (k === "h") { setHold(!state.hold); return true; }
+    if (k === "v") { if (state.data && state.data.reveal) setReveal(!state.reveal); return true; }
+    if (k === "z") { setSleep(SLEEPS[(SLEEPS.indexOf(sleep.minutes) + 1) % SLEEPS.length]); return true; }
     if (k === "t") { setTv(!tv.on); return true; }
     if (k === "a") { setAspect(!view.fill); return true; }
     if (k === "x") { setCrt(!view.crt); return true; }
@@ -404,6 +457,7 @@
     if (f && state.data && state.data.quiz) { quizKey(+f.dataset.fast); return; }
     var a = e.target.closest("[data-go]");
     if (a) load(+a.dataset.go);
+    else if (e.target.closest("[data-reveal]")) setReveal(true);
   });
   document.querySelectorAll(".pad button[data-key]").forEach(function (b) {
     b.addEventListener("click", function () { key(b.dataset.key); });
@@ -455,6 +509,7 @@
       if (s[k] && s[k] !== fixed[k]) FIX[k](s[k]);
       fixed[k] = s[k];
     });
+    setAlarm(s.alarm || "", s.alarm_days || "");
     var key = s.remote + "/" + s.controls;
     if (key === shows) return;
     shows = key;
@@ -494,8 +549,8 @@
       document.addEventListener("pointerdown", resume, true);
     }
   }
-  setInterval(tick, 1000);
+  setInterval(clocks, 1000);
   checkFlash(); setInterval(checkFlash, FLASH_MS);
   checkScreen(); setInterval(checkScreen, FLASH_MS);
-  setInterval(function () { if (!state.typed && !state.quiz) load(state.page, 0, true); }, RELOAD_MS);
+  setInterval(function () { if (!state.typed && !state.quiz && !state.hold) load(state.page, 0, true); }, RELOAD_MS);
 })();

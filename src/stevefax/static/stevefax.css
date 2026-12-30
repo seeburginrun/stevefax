@@ -141,7 +141,8 @@ body.kiosk { cursor: none; }
   .fast { grid-template-columns: repeat(4, 44px); gap: 8px; }
   .pad button { height: 32px; font-size: 16px; box-shadow: 0 2px 0 var(--key-shadow); }
   .fast button { height: 22px; }
-  .modes button, .links a { height: 26px; font-size: 13px; padding: 0 12px; }
+  .modes { gap: 6px; }
+  .modes button, .links a { height: 26px; font-size: 13px; padding: 0 7px; }
   .pad .power { height: 26px; font-size: 13px; padding: 0 12px; align-self: center; }
 }
 /* the remote popped out into its own floating window: the handset fills it */
