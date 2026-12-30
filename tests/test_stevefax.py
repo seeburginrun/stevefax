@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import httpx
@@ -65,6 +66,14 @@ async def test_failed_fetch_keeps_old_stories(tmp_path: Path) -> None:
     feeds.transport = httpx.MockTransport(lambda r: httpx.Response(503))
     await feeds.refresh()
     assert feeds.feeds[0].stories and "503" in feeds.feeds[0].error
+    assert "Out of date" not in json.dumps(Pages(feeds).page(101))  # one miss isn't news
+    feeds.feeds[0].fetched = "2026-12-11T14:05:00+00:00"
+    for n in (100, 101, 102):  # the index's top stories, the section and a story
+        for sub in Pages(feeds).page(n)["subpages"]:
+            line = next(r for r in sub if "Out of date" in r["cells"][0]["t"])
+            assert line["cells"][0]["fg"] == "r" and line["cells"][0]["t"].rstrip().endswith("11 Dec")
+            assert height(sub) <= ROWS
+            break
 
 
 def test_app_pages_and_settings(tmp_path: Path) -> None:

@@ -145,6 +145,16 @@ def when(iso: str) -> str:
     return f"{t:%H:%M %a %d %b}"
 
 
+STALE = timedelta(hours=1)  # sources are fetched every 5 minutes, so this is a dozen failures in a row
+
+
+def stale(fetched: str) -> list[Row]:
+    """A red line with the last good fetch, when that was too long ago. Otherwise nothing."""
+    if not fetched or datetime.now(UTC) - datetime.fromisoformat(fetched) < STALE:
+        return []
+    return [text(f" Out of date. Updated {when(fetched)}", "r")]
+
+
 def clock(ms: int) -> str:
     """1:02:33, or 4:05 under an hour."""
     s = ms // 1000
@@ -262,7 +272,7 @@ class Pages:
 
     def index(self) -> dict[str, Any]:
         fs = self.feeds.feeds
-        rows: list[Row] = [text(" TOP STORIES", "y")]
+        rows: list[Row] = (stale(fs[0].fetched) if fs and fs[0].stories else []) + [text(" TOP STORIES", "y")]
         if fs:
             rows += [r for i, s in enumerate(fs[0].stories[:4]) for r in entry(s.title, fs[0].page + 1 + i)]
         rows += [text(""), text(" SECTIONS", "y")]
@@ -330,7 +340,7 @@ class Pages:
                     {"t": f"Updated {when(f.fetched)[:5]} ".rjust(14), "fg": "w", "bg": "k"},
                 ]
             },
-            text(""),
+            *(stale(f.fetched) or [text("")]),
         ]
         for line, (txt, fg) in zip(icon, zip(now, "ywc", strict=True), strict=True):
             rows.append(
@@ -824,7 +834,7 @@ class Pages:
             ]
         return {
             "page": f.page,
-            "subpages": split(f.name, [], body),
+            "subpages": split(f.name, stale(f.fetched) if f.stories else [], body),
             "fastext": [
                 ("Headline", f.page + 1 if f.stories else f.page),
                 (nxt.name, nxt.page),
@@ -836,7 +846,7 @@ class Pages:
     def story(self, f: Feed, i: int) -> dict[str, Any]:
         s: Story = f.stories[i]
         nxt, _ = self._around(f)
-        head = wrapped(s.title, "y")
+        head = [*stale(f.fetched), *wrapped(s.title, "y")]
         body = [text(""), *wrapped(s.summary, "w")] if s.summary else []
         if stamp := when(s.published):
             body += [text(""), text(f" {stamp}", "c")]
