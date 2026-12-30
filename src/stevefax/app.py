@@ -14,15 +14,17 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 from fastapi import FastAPI, Form, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from stevefax.adblock import SERVICES as ADBLOCK_SERVICES
 from stevefax.auth import COOKIE, SESSION_S, Auth
 from stevefax.brand import MAX_UPLOAD
 from stevefax.charts import SERVICES as CHART_SERVICES
 from stevefax.feeds import SWITCHES, Feeds
 from stevefax.pages import INDEX, Pages, when
 from stevefax.screens import OPTIONS
+from stevefax.source import Source
 from stevefax.tls import MODES, TLS
 
 STATIC = Path(__file__).parent / "static"
@@ -211,7 +213,9 @@ def create_app(
             + "<button>Save</button> <button name=forget value=1>Forget</button></form></td></tr>"
             for name, s in sorted(feeds.screens.screens.items())
         )
-        page_labels = {"weather": "Weather (400)", "stars": "Horoscopes (470)", "charts": "Pop Charts (480)",
+        page_labels = {"weather": "Weather (400)", "stars": "Horoscopes (470)", "games": "Games (471)",
+                       "recipes": "Recipes (472)", "broadband": "Broadband (473)",
+                       "adblock": "Ad Blocking (474)", "charts": "Pop Charts (480)",
                        "tv": "TV listings (600 to 629)", "quiz": "Fastext Quiz (700)",
                        "home": "Home Assistant (800)", "now": "Now Playing (850)"}  # fmt: skip
         page_ticks = "".join(
@@ -226,6 +230,17 @@ def create_app(
             f"<option value={k}{' selected' if feeds.charts.service == k else ''}>{label}</option>"
             for k, (label, _) in CHART_SERVICES.items()
         )
+        adblock_options = "".join(
+            f"<option value={k}{' selected' if feeds.adblock.service == k else ''}>{label}</option>"
+            for k, label in ADBLOCK_SERVICES.items()
+        )
+
+        def kept(secret: str, source: Source) -> str:
+            failed = f"<br><span class=err>{html.escape(source.error)}</span>" if source.error else ""
+            return (
+                f"The {secret} stays in settings.json on this server. Leave the address empty to turn it off.{failed}"
+            )
+
         if auth.on:
             warning = """<p class=warn role=note><strong>Signed in.</strong> The pages and the remote stay open
 to anyone on your network; only these settings need the password. stevefax sends it over plain HTTP,
@@ -271,6 +286,8 @@ Home Assistant, Plex and Jellyfin.">
 <li><a href=#weather>Weather</a></li>
 <li><a href=#tv>TV listings</a></li><li><a href=#home-assistant>Home Assistant</a></li>
 <li><a href=#plex>Plex</a></li><li><a href=#jellyfin>Jellyfin</a></li><li><a href=#charts>Pop charts</a></li>
+<li><a href=#mealie>Recipes</a></li><li><a href=#speedtest>Broadband</a></li>
+<li><a href=#adblock>Ad blocking</a></li>
 <li><a href=#newsflash>Newsflash</a></li><li><a href=#sign-in>Sign-in</a></li>
 <li><a href=#https>HTTPS</a></li></ul></nav>
 <main>
@@ -308,8 +325,7 @@ so leave 30 pages between feeds. stevefax fetches feeds every 5 minutes.</p>
 {page_ticks}
 <button>Save</button></form>
 <p class=hint>A page that's off disappears from the index, the Fastext keys and TV mode, and its
-number shows nothing. Home Assistant, Plex, Jellyfin and the pop charts also stop being asked
-while their page is off.</p>
+number shows nothing. stevefax also stops asking the server behind a page while the page is off.</p>
 </section>
 <section id=screens><h2>Screens</h2>
 <p class=hint>Name a screen in its address, such as <code>/?screen=kitchen</code>. Browsers without
@@ -395,6 +411,42 @@ scrobbles. Last.fm needs a free API key: make one at
 username. The key stays in settings.json on this server. stevefax reads your charts once an hour. Leave
 the username empty to turn it off.
 {f"<br><span class=err>{html.escape(feeds.charts.error)}</span>" if feeds.charts.error else ""}</p>
+</section>
+<section id=mealie><h2>Recipes</h2><p class=where>Page 472</p>
+<form method=post action=/settings/mealie class=add>
+<label>Mealie address <input name=url type=url value="{html.escape(feeds.mealie.url)}"
+placeholder=http://192.168.1.20:9925></label>
+<label>API token <input name=token type=password autocomplete=off
+placeholder="{"Saved: leave empty to keep it" if feeds.mealie.token else "Your Mealie profile, API Tokens"}"></label>
+<button>Save</button></form>
+<p class=hint>Page 472 shows today's dinner from your Mealie meal plan, with its ingredients and method. With
+no dinner planned, it shows the day's other meals. {kept("token", feeds.mealie)}</p>
+</section>
+<section id=speedtest><h2>Broadband</h2><p class=where>Page 473</p>
+<form method=post action=/settings/speedtest class=add>
+<label>Speedtest Tracker address <input name=url type=url value="{html.escape(feeds.speedtest.url)}"
+placeholder=http://192.168.1.20:8765></label>
+<label>API token <input name=token type=password autocomplete=off
+placeholder="{"Saved: leave empty to keep it" if feeds.speedtest.token else "With permission to read results"}"></label>
+<button>Save</button></form>
+<p class=hint>Page 473 shows your latest speed test and the week's daily averages. Give the token only
+permission to read results. {kept("token", feeds.speedtest)}</p>
+</section>
+<section id=adblock><h2>Ad blocking</h2><p class=where>Page 474</p>
+<form method=post action=/settings/adblock class=add>
+<label>Service <select name=service>{adblock_options}</select></label>
+<label>Address <input name=url type=url value="{html.escape(feeds.adblock.url)}"
+placeholder=http://192.168.1.20></label>
+<label>Username (AdGuard Home only)
+<input name=user maxlength=100 value="{html.escape(feeds.adblock.user)}" autocomplete=off></label>
+<label>Password <input name=token type=password autocomplete=off
+placeholder="{"Saved: leave empty to keep it" if feeds.adblock.token else "Pi-hole: use an app password"}"></label>
+<label class=check><input type=checkbox name=show_top value=1{tick(feeds.adblock.show_top)}>
+Show the most-blocked sites</label>
+<button>Save</button></form>
+<p class=hint>Page 474 shows the last day's queries and the share blocked, read every 5 minutes. Pi-hole needs
+version 6. <strong>The most-blocked list hints at what people on your network browse</strong>, and anyone who can
+open stevefax can read it, so it starts off. {kept("password", feeds.adblock)}</p>
 </section>
 <section id=newsflash><h2>Newsflash</h2>
 <p class=hint>Home Assistant (or anything else) can put a flashing message on every screen:
@@ -611,6 +663,35 @@ and restart the container.</p>"""
         async with httpx.AsyncClient(timeout=15, transport=feeds.transport) as client:
             await feeds.charts.refresh(client, force=True)
         return RedirectResponse("/settings#charts", status_code=303)
+
+    async def save_source(request: Request, source: Source, url: str, token: str, **extra: object) -> Response:
+        if not same_origin(request):
+            return JSONResponse({"error": "cross-site form"}, status_code=403)
+        if err := source.configure(url, token, **extra):
+            return RedirectResponse(f"/settings?error={quote(err)}#{source.KEY}", status_code=303)
+        async with httpx.AsyncClient(timeout=15, transport=feeds.transport) as client:
+            await source.refresh(client, force=True)
+        return RedirectResponse(f"/settings#{source.KEY}", status_code=303)
+
+    @app.post("/settings/mealie")
+    async def mealie_settings(request: Request, url: str = Form(""), token: str = Form("")) -> Response:
+        return await save_source(request, feeds.mealie, url, token)
+
+    @app.post("/settings/speedtest")
+    async def speedtest_settings(request: Request, url: str = Form(""), token: str = Form("")) -> Response:
+        return await save_source(request, feeds.speedtest, url, token)
+
+    @app.post("/settings/adblock")
+    async def adblock_settings(
+        request: Request,
+        service: str = Form("adguard"),
+        url: str = Form(""),
+        user: str = Form(""),
+        token: str = Form(""),
+        show_top: str = Form(""),
+    ) -> Response:
+        extra = {"service": service, "user": user, "show_top": show_top == "1"}
+        return await save_source(request, feeds.adblock, url, token, **extra)
 
     @app.post("/settings/jellyfin")
     async def jellyfin_settings(request: Request, url: str = Form(""), token: str = Form(""), announce: str = Form("")):

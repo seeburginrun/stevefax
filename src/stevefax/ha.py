@@ -78,6 +78,8 @@ class Home:
             return f"{bad[0]} isn't an entity id: use the form sensor.living_room_temperature."
         if len(ents) > MAX_ENTITIES:
             return f"You can add up to {MAX_ENTITIES} entities."
+        if url and self.token and not token.strip() and url != self.url:
+            return "The Home Assistant address changed: enter the token again."  # never send it somewhere new
         self.url, self.entities = url, ents
         self.token = token.strip() or self.token
         if not url:

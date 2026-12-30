@@ -19,7 +19,7 @@ story.
 | Part | What it uses |
 |---|---|
 | Server | Python 3.12, [FastAPI](https://fastapi.tiangolo.com/) run by [uvicorn](https://www.uvicorn.org/) |
-| Fetching | [httpx](https://www.python-httpx.org/) for feeds, weather, TV listings, Home Assistant, Plex and Jellyfin |
+| Fetching | [httpx](https://www.python-httpx.org/) for feeds, weather, TV listings, Home Assistant, Plex, Jellyfin and the other servers at home |
 | Feeds | [feedparser](https://feedparser.readthedocs.io/) |
 | Posters | [Pillow](https://python-pillow.org/) turns Plex and Jellyfin posters into block graphics |
 | Forms | python-multipart, for the settings page |
@@ -32,7 +32,8 @@ story.
 
 Outside services: [Open-Meteo](https://open-meteo.com/) for weather,
 [epgshare01](https://epgshare01.online/) for TV listings and [Open Trivia DB](https://opentdb.com/)
-for quiz questions. Home Assistant, Plex and Jellyfin are optional and stay on your own network.
+for quiz questions. Home Assistant, Plex, Jellyfin, Mealie, Speedtest Tracker, AdGuard Home and
+Pi-hole are optional and stay on your own network.
 
 ## Run it
 
@@ -79,6 +80,10 @@ screen, or beside it on a wide window. **Full story** opens the original article
 | 100 | Index: the logo, top stories and every section |
 | 400 | Weather for your town |
 | 470 | Horoscopes, one sign a subpage |
+| 471 | Games: Button Basher, with reviews, letters and cheats for games that don't exist |
+| 472 | Recipes: tonight's meal from Mealie, with its ingredients and method |
+| 473 | Broadband: your latest speed test and the week's daily averages, from Speedtest Tracker |
+| 474 | Ad blocking: the last day's queries and the share blocked, from AdGuard Home or Pi-hole |
 | 480 | Pop charts: your week's top 10 songs and artists, from Last.fm or Libre.fm |
 | 600 | TV: what's on now on each channel. 601 onwards: each channel's next day |
 | 700 | Fastext Quiz: 10 questions a round, answered with the coloured keys |
@@ -87,8 +92,8 @@ screen, or beside it on a wide window. **Full story** opens the original article
 | others | Your feeds, each on its own block of pages |
 
 Every page except the index and your feeds has a switch in **Settings > Pages**. A page that's off
-disappears from the index, the Fastext keys and TV mode, and Home Assistant, Plex, Jellyfin and the pop charts stop being
-asked while their page is off. The index lists a page only once it's set up, so Weather appears
+disappears from the index, the Fastext keys and TV mode, and stevefax stops asking the server
+behind it. The index lists a page only once it's set up, so Weather appears
 after you set a town.
 
 ## TV listings
@@ -105,6 +110,53 @@ Page 470 shows the day's horoscope for each star sign, one sign a subpage, turni
 as teletext's did. stevefax writes them itself from its own phrases, so they need no setting up
 and no outside service. Everyone sees the same reading all day, and a new one the next day.
 They're for fun.
+
+## Games
+
+Page 471 is Button Basher, a games magazine in five subpages: the news, two reviews, letters and
+cheats. stevefax writes it from its own phrases, like the horoscopes, with a new issue each day. It
+made up the games, the readers and the staff (The Moth, Uncle Cartridge, Gran Pixel and Professor Lag).
+
+For real games news, add a games site's RSS feed under **Settings > Feeds**.
+
+## Recipes
+
+Page 472 shows today's dinner from your [Mealie](https://mealie.io/) meal plan: the ingredients,
+then the method, over as many subpages as they need. With no dinner planned, it shows the day's
+other meals.
+
+1. In Mealie, open your profile and make an API token.
+2. On `/settings`, under **Recipes**, enter your Mealie address and the token.
+
+stevefax reads the plan every 15 minutes. It needs a Mealie version with households (2.0 or later).
+
+![A made-up recipe on page 472](docs/page-472-recipe.png)
+
+## Broadband
+
+Page 473 shows the latest download, upload and ping from
+[Speedtest Tracker](https://docs.speedtest-tracker.dev/), then the last week as bars, one for each
+day's average.
+
+1. In Speedtest Tracker, make an API token that can read results and nothing else.
+2. On `/settings`, under **Broadband**, enter the address and the token.
+
+stevefax reads the results every 15 minutes and never starts a speed test.
+
+![Made-up speeds on page 473](docs/page-473-broadband.png)
+
+## Ad blocking
+
+Page 474 shows how many DNS queries your blocker answered in the last day and the share it blocked.
+On `/settings`, under **Ad blocking**, pick one:
+
+- **AdGuard Home** needs its address, username and password.
+- **Pi-hole** needs version 6, its address and an app password.
+
+stevefax reads the numbers every 5 minutes.
+
+**Show the most-blocked sites** adds the top 10. That list hints at what people on your network
+browse, and anyone who can open stevefax can read it, so it starts off.
 
 ## Pop charts
 
@@ -315,7 +367,7 @@ docker exec stevefax stevefax https-off
 | `/settings` | A password, once you turn sign-in on. Until then, nothing |
 | Sign-in | A scrypt hash of the password, a signed cookie that lasts 30 days, and a pause after 5 wrong passwords in a minute |
 | `POST /api/flash` | A bearer token. `/settings` shows it only to a signed-in browser |
-| Home Assistant, Plex, Jellyfin and Last.fm keys | Kept in `settings.json` on the server. The settings page never shows them |
+| Keys, tokens and passwords for other services | Kept in `settings.json` on the server. The settings page never shows them. If you change a server's address, you enter its token again, so nobody can point stevefax at another machine to collect it |
 | Connections | Plain HTTP until you [turn on HTTPS](#turn-on-https). Over plain HTTP, the password and tokens cross your network unencrypted |
 
 Make the Home Assistant token on a user who isn't an administrator, so a leaked token can only
@@ -333,26 +385,13 @@ flowchart TB
     v7 --> v9["0.9 to 0.10 Pop-out remote, settings"] --> v11["0.11 Power key, Steve, safer settings"]
     v11 --> v12["0.12 Pop-out window, AGPL-3.0 licence"] --> v13["0.13 An on/off switch for every page"]
     v13 --> v14["0.14 Sign-in, Jellyfin, your own name and icon"] --> v15["0.15 HTTPS, horoscopes, pop charts"]
+    v15 --> v16["0.16 Games, recipes, broadband, ad blocking"]
   end
-  subgraph could ["Could have"]
-    direction LR
-    games["A games page: Digitiser-style, or a games site's feed"] --> recipes["Recipe pages, from Mealie"] --> speed["Broadband page, from Speedtest Tracker"]
-    speed --> ads["Ad blocking page, from AdGuard Home or Pi-hole"]
-  end
-  done --> could
 ```
 
-The roadmap uses MoSCoW priorities. Could have: it's fun if there's time.
-
-Every page and integration is optional. Each new one gets a switch in **Settings > Pages**, like the
-existing pages.
-
-| Priority | Planned | Why |
-|---|---|---|
-| Could | A games page | Either in the spirit of Channel 4's Digitiser, with reviews, surreal humour and recurring characters of stevefax's own (Digitiser and its characters belong to their creators), or headlines from a current games site's RSS feed, each linking to the full story |
-| Could | Recipe pages | Tonight's meal from your Mealie meal plan, with the ingredients and method over a few subpages, as teletext's food pages did. Mealie has an API that takes a token |
-| Could | Broadband page | Your latest download, upload and ping from Speedtest Tracker, and the week's speeds as block-graphic bars, like an engineering page |
-| Could | Ad blocking page | Today's queries, the share blocked and the most-blocked sites, from AdGuard Home or Pi-hole. The most-blocked list hints at what people on the network browse, so the page should be easy to turn off |
+Nothing is waiting: 0.16 finished the list. To suggest a page, open an
+[issue](https://github.com/seeburginrun/stevefax/issues). Each new page is optional and gets a switch
+in **Settings > Pages**.
 
 For what stevefax protects, see [Security](#security).
 

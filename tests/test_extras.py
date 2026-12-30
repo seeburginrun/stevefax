@@ -369,6 +369,10 @@ def test_page_switches(tmp_path: Path) -> None:
     assert Feeds(tmp_path).switches == {
         "weather": True,
         "stars": False,
+        "games": False,
+        "recipes": False,
+        "broadband": False,
+        "adblock": False,
         "charts": False,
         "tv": False,
         "quiz": False,
